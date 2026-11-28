@@ -50,37 +50,6 @@
 - 上线体积优化：`resConfigs("zh")` + R8 + 资源压缩，APK 从 66 MB 降到 6 MB，
   ProGuard 补齐 Room `_Impl` / WorkManager / 枚举名（枚举名写进 DataStore，改名会让老用户升级崩）。
 
-## 0.38.3（versionCode 128）
-
-- 桌面组件按上午/下午/晚上分段展示 + 可设置提前 5/10/15/20/30 分钟的上课提醒
-  （通知栏显示课程名、教室、时间段）。
-
-## 0.38.2（versionCode 127）
-
-- 当前教学周改为以教务为准：从正方主框架页的 `headerShowTime`（「2026-2027-1 第13周」）读，
-  不再靠开学日期推算；用户手动改过的周次仍然优先。
-
-## 0.38.1（versionCode 126）
-
-- 首页新增「宿舍水电」（原生页，读完美校园 servlet）与「网络报修」（学校 WebVPN + 统一认证）。
-- 「更多」里的 AIC 智能校园换成 `wxaic` 学生中心（微信 OAuth），改为微信转场页。
-
-## 0.38.0（versionCode 125）
-
-- 教务系统完整版入口：考试安排、培养方案、评教、选课、空教室，自动带入教务会话。
-- 成绩、学籍改用新版端点（`/jsxsd/kscj/cjcx_list` JSON、`/jsxsd/grxx/xsxx` 卡片）。
-
-## 0.37.1（versionCode 124）
-
-- 课表解析适配新版正方（`qz-weeklyTable` + `kbDataTd` + `rowspan` 列占位）。
-- 成绩、学籍改用新版端点；旧端点（`/xscj/cjcx_list`、`/xsxj/xjxx_list.do`）已下线，
-  返回的是「系统功能暂未开放」。
-
-## 0.37.0（versionCode 123）
-
-- 接入广东科贸职业学院：统一身份认证登录、课表、成绩、学籍、图书馆与缴费入口。
-- 清除原项目遗留的全部旧学校接口与文案。
-
 ## 0.36.5 及更早
 
 - 见原项目 [3beuml/ZZUPocket](https://github.com/3beuml/ZZUPocket)。
