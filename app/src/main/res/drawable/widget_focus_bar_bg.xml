@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「今日课程」进度条的槽。
+  底色调成 `widget_text_hint`（浅/深主题各有一份），透明度由 RemoteViews 的
+  `setFloat(id, "setAlpha", 0.18f)` 压下去 —— 直接在这里写死半透明白会在浅色卡片上看不见。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_text_hint" />
+    <corners android:radius="2dp" />
+</shape>

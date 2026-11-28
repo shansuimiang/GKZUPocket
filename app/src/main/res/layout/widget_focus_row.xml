@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「今日课程」右栏的一行：时刻 + 课名（`RemoteViews.addView` 加进去，正文与颜色由 App 填）。
+  行是水平排列的两段文字，不是列表项 —— 圆点/色条一律别加，参照样式里就是纯文字。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:baselineAligned="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <TextView
+        android:id="@+id/focus_row_time"
+        android:layout_width="40dp"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_preview_focus_row_time"
+        android:textColor="@color/widget_text_dim"
+        android:textSize="10.5dp" />
+
+    <TextView
+        android:id="@+id/focus_row_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_preview_focus_row_name"
+        android:textColor="@color/widget_text"
+        android:textSize="11.5dp" />
+</LinearLayout>

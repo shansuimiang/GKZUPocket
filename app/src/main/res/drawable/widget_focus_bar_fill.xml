@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「今日课程」进度条已上掉的那一段（纯白 + 运行时 tint 成主色） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_text" />
+    <corners android:radius="2dp" />
+</shape>

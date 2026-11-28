@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">科贸口袋</string>
+
+    <!-- ── 桌面小组件 ──────────────────────────────────────────────────────
+         name = 选择页里显示的名字；desc = 名字下面那行说明。
+         两者都只在"添加小组件"那个界面用得到，不显示在桌面上。 -->
+    <string name="widget_next_class">下一节课</string>
+    <string name="widget_next_class_desc">下一节课：展示本节与下一节课名、地点与时间段；今天上完了就顶明天的</string>
+    <string name="widget_today_classes">今明课表</string>
+    <string name="widget_today_classes_desc">左边今天、右边明天，整天一起列：课名、地点、时间段（22:00 之后顺延到明天）</string>
+    <string name="widget_week_classes">一周课表</string>
+    <string name="widget_week_classes_desc">按节次对齐的一周课表：周一到周日 7 列（周末没课也显示），跨节的课一格占多行</string>
+    <string name="widget_focus_title">今日课程</string>
+    <string name="widget_focus">今日课程</string>
+    <string name="widget_focus_desc">左边是正在上（或下一节）的课、地点与剩余时间，右边是当天全部课程；点一下切换显示哪一节</string>
+
+    <!-- 固定文案（运行期会在 Kotlin 里替换成真实内容） -->
+    <string name="widget_loading">正在读取…</string>
+
+    <!-- 布局里的样例数据：一律用**虚构**的课名、教室、房间号 ——
+         「添加小组件」那个界面是所有人都能看到的公共画面 -->
+    <string name="widget_preview_week">第 5 周</string>
+    <string name="widget_preview_weekday">周二</string>
+    <string name="widget_preview_today_header">今天 9.29 周二</string>
+    <string name="widget_preview_tomorrow_header">明天 9.30 周三</string>
+    <string name="widget_preview_footer_today">剩余 2 节</string>
+    <string name="widget_preview_footer_tomorrow">共有 3 节</string>
+    <!-- 2×2「下一节课」的表头与预告（真实内容是运行期填的） -->
+    <string name="widget_preview_next_header">今天 · 第 5 周</string>
+    <string name="widget_preview_next_preview">→ 14:00 程序设计基础</string>
+    <string name="widget_preview_no_course">无课程</string>
+    <string name="widget_preview_vacation">假期中</string>
+    <string name="widget_preview_vacation_msg">期待新学期</string>
+    <string name="widget_preview_class1_name">大学物理</string>
+    <string name="widget_preview_class2_name">编译原理实验</string>
+    <string name="widget_preview_class3_name">程序设计基础</string>
+    <string name="widget_preview_class4_name">线性代数</string>
+    <string name="widget_preview_place">实训楼A-101</string>
+    <string name="widget_preview_place2">实训楼B-302</string>
+    <string name="widget_preview_place3">教学楼2-414</string>
+    <string name="widget_preview_place4">教学楼1-206</string>
+    <string name="widget_preview_range">10:00-11:35</string>
+    <string name="widget_preview_range2">14:00-15:35</string>
+    <string name="widget_preview_range3">08:00-09:40</string>
+    <string name="widget_preview_range4">10:10-11:50</string>
+    <!-- 2×2「下一节课」那节课的三行（课名 / 完整时间段 / 地点） -->
+    <string name="widget_preview_next_name">大学物理</string>
+    <string name="widget_preview_next_range">10:00-11:35</string>
+    <string name="widget_preview_next_place">实训楼A-101</string>
+    <!-- 「今日课程」左栏 + 右栏的样例值（同样是虚构的课） -->
+    <string name="widget_preview_focus_chip">正在上课</string>
+    <string name="widget_preview_focus_name">大学物理</string>
+    <string name="widget_preview_focus_place">实训楼A-101</string>
+    <string name="widget_preview_focus_remain">还剩 9 分钟</string>
+    <string name="widget_preview_focus_count">2 节</string>
+    <string name="widget_preview_focus_week">第 5 周</string>
+    <string name="widget_preview_focus_row_time">10:00</string>
+    <string name="widget_preview_focus_row_name">大学物理</string>
+</resources>

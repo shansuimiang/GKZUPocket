@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 访问学校各系统（广东科贸职业学院：统一身份认证 / 教务 / 图书馆网页）必需。
+         缺失时的报错是 "Permission denied (missing INTERNET permission?)"。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 用于判断"当前离线"，从而把界面标注成"数据截至 XX:XX"而不是白屏 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- 番茄钟：倒计时通知 + 走完时的提醒。
+         没有 POST_NOTIFICATIONS（Android 13+）时前台服务仍然能跑，但通知不可见。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- 上课提醒：要在"上课前 N 分钟"这个**具体时刻**响，不能靠 setAndAllowWhileIdle
+         否则会被 Doze 拖到十几分钟后（提醒晚了就等于没提醒）。
+         Android 12+ 未授予时自动退回非精确闹钟，不会崩。 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 开机后把上课提醒的闹钟重新排上：系统重启会清掉所有闹钟，
+         不重排就等于用户悄悄被关掉了提醒（而他并没有关）。 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name=".ZZUPocketApp"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ZZUPocket">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.ZZUPocket">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- ── 桌面小组件（课表） ────────────────────────────────
+             三个组件都用 AppWidgetProvider + RemoteViews/XML 实现（不是 Glance）：
+             只有 RemoteViews 这条路拿得到 android:previewLayout（选择页里的实时预览）
+             和 RemoteViews.addView（行数可变的课程列表）。理由详见
+             ui/widget/TodayClassesWidget.kt 的类注释。
+
+             exported="false" 是官方文档当前的口径：系统自己能往非导出的组件投
+             APPWIDGET_UPDATE，导出反而给别的 App 留了乱发广播的口子。 -->
+        <receiver
+            android:name=".ui.widget.NextClassWidget"
+            android:exported="false"
+            android:label="@string/widget_next_class">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_class_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widget.TodayClassesWidget"
+            android:exported="false"
+            android:label="@string/widget_today_classes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_classes_widget_info" />
+        </receiver>
+
+        <!-- 一周课表 4×5：按节次对齐、一天一列；列决策/行高/字号全按实测画布自适应
+             （4×2 与它同读一仹本地课表，口径在 WidgetSchedule 纯函数里对齐） -->
+        <receiver
+            android:name=".ui.widget.WeekClassesWidget"
+            android:exported="false"
+            android:label="@string/widget_week_classes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/week_classes_widget_info" />
+        </receiver>
+
+        <!-- 今日课程 4×2：左栏"正在上/下一节"+剩余时间，右栏当天全部课；
+             整块可点，点一下换一节（广播发给自己，不需要导出） -->
+        <receiver
+            android:name=".ui.widget.FocusCourseWidget"
+            android:exported="false"
+            android:label="@string/widget_focus">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/focus_course_widget_info" />
+        </receiver>
+
+        <!-- 上下课时间点的刷新闹钟（显式 Intent，不需要 intent-filter）。
+             系统对组件的定时刷新下限是 30 分钟，靠它补偿"上课那一刻桌面还挂着下一节"的问题。 -->
+        <receiver
+            android:name=".ui.widget.WidgetRefreshReceiver"
+            android:exported="false" />
+
+        <!-- 上课提醒的闹钟接收者。
+             开机 / 覆盖安装也要收：系统重启和装包都会清掉闹钟，必须重排。
+             exported="true" 是 BOOT_COMPLETED 这类系统广播的硬要求（系统进程要能投递），
+             三个 action 都是系统专属，别人伪造也只会触发一次"重排闹钟"，无副作用。 -->
+        <receiver
+            android:name=".ui.widget.ClassReminderReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 番茄钟前台服务。计时本身不依赖它（时间用墙钟算），
+             它的作用是不让系统回收进程 + 显示常驻倒计时通知。
+             API 34+ 必须声明类型，番茄钟没有更贴切的类型，用 specialUse 并在下面说明用途。 -->
+        <service
+            android:name=".focus.PomodoroService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="pomodoro_timer" />
+        </service>
+    </application>
+
+</manifest>
