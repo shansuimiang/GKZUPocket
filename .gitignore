@@ -1,0 +1,30 @@
+# ── Gradle / IDE ────────────────────────────────────────────────────────────
+*.iml
+.gradle/
+.kotlin/
+/.idea/
+.externalNativeBuild
+.cxx
+.DS_Store
+Thumbs.db
+
+# ── 本机相关（绝对路径、签名口令，绝不入库）────────────────────────────────
+/local.properties
+local.properties
+/keystore.properties
+/private.properties
+*.jks
+*.keystore
+
+# ── 构建产物 ────────────────────────────────────────────────────────────────
+/build
+/app/build
+/captures
+*.apk
+*.aab
+
+# 注：app/schemas/ 是 Room 导出的建表快照，**要入库** ——
+# 它是以后写数据库迁移的唯一依据（迁移写错就是用户聊天记录级别的数据全丢）。
+
+# ── 本地工作日志（不入库）──────────────────────────────────────────────────
+WORKLOG*.md
