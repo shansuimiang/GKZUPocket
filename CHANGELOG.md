@@ -3,6 +3,41 @@
 版本号以 `app/build.gradle.kts` 的 `versionCode` 为准（Android 只认它，改名号不影响覆盖安装）。
 每个 `versionCode` 只出现一次。
 
+## 1.3.1（versionCode 137）
+
+- **修启动闪退（1.3.0 的严重 bug）**：液态玻璃胶囊当时被包在挂了 `layerBackdrop` 的那层 Box 里，
+  于是 backdrop 的 layer 把"负责画玻璃的那个节点"也录了进去，RenderNode 树成了自引用，
+  首帧 `prepareTreeImpl` 无限递归 → 栈溢出 SIGSEGV，应用一启动就闪退。
+  现在 layer 只包页面内容（NavHost），胶囊作为它的兄弟节点画在外面，自引用消失。
+  已在 API 37 模拟器上用 `logcat -b crash` + tombstone 复现旧版、验证新版启动无崩溃。
+## 1.3.0（versionCode 136）
+
+- **记住密码 / 会话失效自动重登**：登录页新增「记住密码（会话失效自动登录）」勾选框（默认开）。
+  密码只进 `EncryptedSharedPreferences`（AES256-GCM + Keystore 主密钥，不进备份），
+  登录成功那一刻才写；关掉开关会立刻把密码从本机删掉。「更多 → 登录状态」里也能看到开关状态。
+  取课表/成绩/学籍时若教务会话已失效（`AppError.ReLoginRequired`），自动用保存的密码重登一次再重试，
+  不再要求用户手动重登。
+- **每天自动检查更新**：进 App 时距上次检查 ≥ 24 小时才去问 GitHub（未认证 API 有每小时 60 次的限额，
+  不能每次冷启动都查），有新版本弹窗提示「去下载 / 稍后」；同一个版本点过「稍后」当天不再弹。
+  「关于」页的手动检查照旧可用。
+- **底栏换成液态玻璃**：接入 `Kyant0/AndroidLiquidGlass` 的 `io.github.kyant0:backdrop`（Apache-2.0），
+  把页面内容录进 backdrop layer，胶囊对它做模糊 + 折射 + 边缘高光；胶囊下面垫了一层极淡的白，
+  效果画不出来时退化成磨砂胶囊而不是透明带。
+- **换图标**：用新图（红色卡面 + 白色水纹 + 五角星 + 举手白猫）生成自适应图标的前景与单色层，
+  背景色改成图标本身的米色纸底 `#F9F2DF`（深色模式也是它 —— 图是画在米色纸上的，
+  换深色底会露一圈不属于画面的边）。
+- **工具链随之升级**（backdrop 1.0.0 要求 Kotlin ≥ 2.2 / Compose ≥ 1.9）：
+  Kotlin 2.0.21 → 2.2.21、KSP 2.2.21-2.0.4、Compose BOM 2024.12.01 → 2025.10.01、
+  Room 2.6.1 → 2.7.2（2.6.1 的 Room 编译器在 KSP2 下会抛 `unexpected jvm signature V`）。
+  另外 release 构建暂时关掉 `lintVital`：AGP 8.7.3 自带的 lint 用的是老 UAST 解析器，
+  碰到 Kotlin 2.2 元数据会崩（`IncompatibleClassChangeError`），这是工具链错配不是代码问题，
+  平时仍可手动跑 `gradlew :app:lintDebug`。
+## 1.2.4（versionCode 135）
+
+- 宿舍水电页的教程区改版：不再放「微信教程」按钮，改成直接展示公众号文章地址
+  （点一下复制），后面跟一句「复制链接后，在微信右上角点搜索，把网址粘进去访问网页」；
+  两张步骤图仍并排放在下面，点开可全屏放大。
+- 「关于」页的第三方下载地址换成 123 云盘（`1843795343.share.123pan.cn`），副标题写「123 云盘备用下载」。
 ## 1.2.3（versionCode 134）
 
 - 宿舍水电页加了图文教程：顶部「微信教程」按钮跳公众号文章
@@ -49,6 +84,37 @@
   版本号从 0.38.x 改为 1.1.0，作者署名 XuShan。
 - 上线体积优化：`resConfigs("zh")` + R8 + 资源压缩，APK 从 66 MB 降到 6 MB，
   ProGuard 补齐 Room `_Impl` / WorkManager / 枚举名（枚举名写进 DataStore，改名会让老用户升级崩）。
+
+## 0.38.3（versionCode 128）
+
+- 桌面组件按上午/下午/晚上分段展示 + 可设置提前 5/10/15/20/30 分钟的上课提醒
+  （通知栏显示课程名、教室、时间段）。
+
+## 0.38.2（versionCode 127）
+
+- 当前教学周改为以教务为准：从正方主框架页的 `headerShowTime`（「2026-2027-1 第13周」）读，
+  不再靠开学日期推算；用户手动改过的周次仍然优先。
+
+## 0.38.1（versionCode 126）
+
+- 首页新增「宿舍水电」（原生页，读完美校园 servlet）与「网络报修」（学校 WebVPN + 统一认证）。
+- 「更多」里的 AIC 智能校园换成 `wxaic` 学生中心（微信 OAuth），改为微信转场页。
+
+## 0.38.0（versionCode 125）
+
+- 教务系统完整版入口：考试安排、培养方案、评教、选课、空教室，自动带入教务会话。
+- 成绩、学籍改用新版端点（`/jsxsd/kscj/cjcx_list` JSON、`/jsxsd/grxx/xsxx` 卡片）。
+
+## 0.37.1（versionCode 124）
+
+- 课表解析适配新版正方（`qz-weeklyTable` + `kbDataTd` + `rowspan` 列占位）。
+- 成绩、学籍改用新版端点；旧端点（`/xscj/cjcx_list`、`/xsxj/xjxx_list.do`）已下线，
+  返回的是「系统功能暂未开放」。
+
+## 0.37.0（versionCode 123）
+
+- 接入广东科贸职业学院：统一身份认证登录、课表、成绩、学籍、图书馆与缴费入口。
+- 清除原项目遗留的全部旧学校接口与文案。
 
 ## 0.36.5 及更早
 
