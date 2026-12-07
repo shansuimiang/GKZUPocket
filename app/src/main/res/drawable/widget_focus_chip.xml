@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「今日课程」左上角的状态胶囊底（正在上课 / 下一节 14:00 / 今天没课）。
+  和 widget_bg 同一个套路：这里只放**纯白**，真实颜色由 WidgetStyle.tint 在
+  RemoteViews 里刷 `setBackgroundTintList` —— 保住圆角，跟着 App 主题走。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_bg" />
+    <corners android:radius="40dp" />
+</shape>

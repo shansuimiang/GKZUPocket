@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「今日课程」组件声明（目标 4×2）。
+
+  尺寸口径与 today_classes_widget_info.xml 完全一致（写 340×165dp 是为了在实测目标机
+  MEIZU 21 Note / Android 16 上默认拿到 4 列 × 2 行；按官方老公式的启动器可能给 5 列，
+  用户能手动拉回）。`targetCellWidth/Height` 给认新 API 的启动器。
+
+  ## 预览
+  这里只给了 `previewLayout`（启动器直接渲染真实布局，初始文字是 strings.xml 里的
+  `widget_preview_focus_*` 假数据）。**故意不写 previewImage**：没有现成的静态 PNG，
+  写 `@mipmap/ic_launcher` 会让选择页里只剩一张 App 图标（上一版就踩过这个坑）。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_focus_desc"
+    android:initialLayout="@layout/widget_loading"
+    android:maxResizeHeight="250dp"
+    android:maxResizeWidth="340dp"
+    android:minHeight="165dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="250dp"
+    android:minWidth="340dp"
+    android:previewLayout="@layout/widget_focus_card"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

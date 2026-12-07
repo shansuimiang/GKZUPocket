@@ -1,13 +1,13 @@
 [versions]
 agp = "8.7.3"
-kotlin = "2.0.21"
-ksp = "2.0.21-1.0.28"
+kotlin = "2.2.21"
+ksp = "2.2.21-2.0.4"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
-composeBom = "2024.12.01"
+composeBom = "2025.10.01"
 navigation = "2.8.5"
-room = "2.6.1"
+room = "2.7.2"
 okhttp = "4.12.0"
 serialization = "1.7.3"
 coroutines = "1.9.0"
@@ -35,6 +35,8 @@ androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
+# Liquid Glass（Kyant0/AndroidLiquidGlass 的 backdrop 库，Apache-2.0）
+backdrop = { module = "io.github.kyant0:backdrop", version = "1.0.0" }
 
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }

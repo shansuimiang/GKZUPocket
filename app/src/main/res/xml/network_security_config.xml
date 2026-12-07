@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网络安全配置（广东科贸职业学院版）。
+
+  学校在用站点全程 HTTPS：
+    - 统一身份认证 aic.gdkm.edu.cn（/cas_server）
+    - 教务 jw.gdkm.edu.cn（/jsxsd，正方）
+    - 校园统一支付平台 pay.gdkm.edu.cn（WebView 打开）
+    - 图书馆 www.gdkm.edu.cn/kmtsg → gdkmxy.mh.chaoxing.com（WebView 打开）
+
+  因此**不放行任何明文 HTTP**：默认全平台禁止 cleartext，
+  凭据只走 TLS；本地只存会话 Cookie、绝不存密码。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
