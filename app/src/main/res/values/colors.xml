@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_background">#FFFBFE</color>
-    <!-- 启动器图标桌面背景（浅色模式，纸白，配合 G1 日版前景）；深色模式覆盖在 values-night/colors.xml -->
-    <color name="ic_launcher_background">#F7F7F4</color>
+    <!--
+      启动器图标底色：取自图标原图的米色纸底。
+      前景是 drawable-nodpi/ic_launcher_foreground.png（红色圆角卡 + 白猫），
+      这套自适应图标在浅色/深色模式下**都不能换底色** —— 图里那张红卡是画在米色纸上的，
+      换成深色底会露出一圈不属于画面的深色。所以 values-night/colors.xml 里同名值也保持米色。
+    -->
+    <color name="ic_launcher_background">#F9F2DF</color>
 
     <!--
       桌面小组件的配色。

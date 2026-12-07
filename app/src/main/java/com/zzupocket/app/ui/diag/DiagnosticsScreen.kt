@@ -26,10 +26,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -244,6 +248,9 @@ fun DiagnosticsScreen(
                 },
             )
 
+            // ── 自动登录（记住密码）──────────────────────────────────
+            AutoLoginCard(auth = AppGraph.authRepository)
+
             // ── 小组件几何（排障数据）────────────────────────────────────
             if (BuildConfig.DEBUG || SHOW_PROBES_IN_RELEASE) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -369,6 +376,53 @@ fun DiagnosticsScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/**
+ * 「会话失效自动登录」开关。
+ *
+ * 密码存在 TokenStore 的 EncryptedSharedPreferences 里（AES256-GCM + Keystore 主密钥），
+ * 只有登录成功那一刻才会写；关掉这个开关会立刻把密码从本机抹掉，不留残值。
+ */
+@Composable
+private fun AutoLoginCard(auth: AuthRepository) {
+    var enabled by remember { mutableStateOf(auth.autoLoginEnabled()) }
+    var saved by remember { mutableStateOf(auth.hasSavedPassword()) }
+
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("会话失效时自动登录", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when {
+                            !enabled -> "已关闭，密码已从本机删除"
+                            saved -> "已在本机加密保存密码，教务会话被清掉时自动重登，不用再手输"
+                            else -> "登录一次之后才会保存密码（本次升级后还没登录过）"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { on ->
+                        enabled = on
+                        auth.setAutoLoginEnabled(on)
+                        saved = auth.hasSavedPassword()
+                    },
+                )
+            }
+            Text(
+                "密码只用于自动重登，存在系统加密存储里（不进备份）；关掉开关即删除。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -66,15 +66,11 @@ class StudentInfoViewModel : ViewModel() {
     val state: StateFlow<StudentInfoUiState> = _state.asStateFlow()
 
     fun load() {
-        val cookie = auth.currentSessionCookie()
-        if (cookie == null) {
-            _state.update { it.copy(loggedIn = false, needLogin = true, busy = false, loadedOnce = true) }
-            return
-        }
-        _state.update { it.copy(loggedIn = true, busy = true, error = null, needLogin = false) }
+        // 会话没了也能救：本地存着密码时 auth.withSession 会先自动重登一次
+        _state.update { it.copy(loggedIn = auth.isLoggedIn(), busy = true, error = null, needLogin = false) }
         viewModelScope.launch {
             try {
-                val html = client.fetchStudentInfoHtml(cookie)
+                val html = auth.withSession { cookie -> client.fetchStudentInfoHtml(cookie) }
                 val fields = parseFields(html)
                 _state.update {
                     it.copy(

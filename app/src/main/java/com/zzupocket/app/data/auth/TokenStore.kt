@@ -10,10 +10,14 @@ import androidx.security.crypto.MasterKey
  *
  * 登录教务拿到的是一串**网页会话 Cookie**
  * （[gdkmCookie]，形如 `bzb_jsxsd=…; SERVERID_jsxsd=…`），不是 JWT ——
- * 正方 jsxsd 只认 Cookie。坚持"**只存会话与账号，不存密码**"。
+ * 正方 jsxsd 只认 Cookie。
+ *
+ * 除了会话，还**可选地**存一份密码（[gdkmPassword]），用途只有一个：
+ * 会话被服务端清掉时不用用户再手输一遍。它在同一个加密文件里，可以随时关掉并抹除
+ * （[autoLoginEnabled] = false → [clearPassword]）。
  *
  * 文件名 `secure_prefs` 与 `res/xml/backup_rules.xml` / `data_extraction_rules.xml`
- * 里的排除项必须一致 —— 会话不进任何备份。
+ * 里的排除项必须一致 —— 会话与密码都不进任何备份。
  */
 class TokenStore(context: Context) {
 
@@ -69,10 +73,34 @@ class TokenStore(context: Context) {
         get() = prefs.getString(KEY_LOGIN_TRACE, null)
         set(value) = prefs.edit().putString(KEY_LOGIN_TRACE, value).apply()
 
-    /** 登录账号（学号）。推断入学年、诊断页展示用；不存密码 */
+    /** 登录账号（学号）。推断入学年、诊断页展示用 */
     var account: String?
         get() = prefs.getString(KEY_ACCOUNT, null)
         set(value) = prefs.edit().putString(KEY_ACCOUNT, value).apply()
+
+    /**
+     * 记住的密码（**可选**，默认开启；只用于会话过期后自动重登）。
+     *
+     * 存在 `EncryptedSharedPreferences` 里：值用 AES256-GCM 加密、键用 AES256-SIV 加密，
+     * 主密钥在 Android Keystore（硬件支持时在 TEE/StrongBox 里），文件本身在
+     * `/data/data/…/shared_prefs/secure_prefs.xml`，不解锁设备读不出明文。
+     *
+     * 与 [gdkmCookie] 一样被 `backup_rules.xml` / `data_extraction_rules.xml` 排除，
+     * 不进云备份。关掉「自动登录」时由 [clearPassword] 立刻抹掉，不留残值。
+     */
+    var gdkmPassword: String?
+        get() = prefs.getString(KEY_GDKM_PASSWORD, null)
+        set(value) = prefs.edit().putString(KEY_GDKM_PASSWORD, value).apply()
+
+    /** 是否允许「Cookie 失效时用记住的密码自动重登」，默认开 */
+    var autoLoginEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_LOGIN, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_LOGIN, value).apply()
+
+    /** 抹掉记住的密码（关自动登录 / 退出登录时调用） */
+    fun clearPassword() {
+        prefs.edit().remove(KEY_GDKM_PASSWORD).apply()
+    }
 
     /** 上次登录成功的时间，用于诊断页展示 */
     var lastLoginAt: Long
@@ -93,5 +121,7 @@ class TokenStore(context: Context) {
         private const val KEY_LOGIN_TRACE = "gdkm_login_trace"
         private const val KEY_ACCOUNT = "gdkm_account"
         private const val KEY_LAST_LOGIN = "last_login_at"
+        private const val KEY_GDKM_PASSWORD = "gdkm_password"
+        private const val KEY_AUTO_LOGIN = "auto_login_enabled"
     }
 }

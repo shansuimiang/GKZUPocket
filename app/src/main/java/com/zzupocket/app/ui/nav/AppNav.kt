@@ -47,6 +47,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -224,6 +229,11 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
         else -> 6.dp
     }
 
+    // 液态玻璃（Kyant0/AndroidLiquidGlass 的 backdrop 库）：
+    // 先把"底下那层内容"录进一个 layer，玻璃胶囊再对它做模糊 + 折射 + 边缘高光 ——
+    // 所以效果跟着底下真的内容变，不是一张固定的半透明贴图。
+    val glassBackdrop = rememberLayerBackdrop()
+
     // 「显示描述」下发到整棵 Compose 树（含各页面自己的 AlertDialog）：
     // 开关一拨 → prefs 发新值 → 这里重组 → 所有 DescriptionText 立刻随之出现/消失。
     CompositionLocalProvider(LocalShowDescriptions provides prefs.showDescriptions) {
@@ -250,7 +260,20 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) { innerPadding ->
-            Box(Modifier.fillMaxSize().padding(innerPadding)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                // ⚠️ 只把**页面内容**录进 backdrop，胶囊自己必须留在这层**外面**。
+                // 1.3.0 曾把胶囊一起包进来（胶囊在同一个挂了 layerBackdrop 的 Box 里），
+                // 结果 layer 把"画自己的那个节点"也录了进去，RenderNode 树里出现自引用，
+                // 首帧 prepareTreeImpl 就无限递归 → 栈溢出 SIGSEGV，应用一启动就闪退。
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(glassBackdrop),
+                ) {
                 NavHost(
                     navController = navController,
                     startDestination = Destination.TODAY.route,
@@ -483,6 +506,7 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                     )
                 }
                 }
+                }
 
                 // ⑤ 悬浮胶囊 dock —— 覆盖层（对齐内容 Box 的底部）：
                 // 所有页面同一配方：半透明面板 + 玻璃边 + 窄软落地影。
@@ -506,30 +530,30 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                                 detectTapGestures { /* 消费掉 tap，不下传 */ }
                             },
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(28.dp),
-                            color = dockColor,
-                            tonalElevation = dockElevation,
-                            shadowElevation = 0.dp,
-                            border = BorderStroke(
-                                0.5.dp,
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.25f),
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                    ),
-                                ),
-                            ),
+                        // 液态玻璃胶囊：形状、模糊、折射都由 backdrop 自己画。
+                        // 不用 Surface 是因为它是**实底**——底下的内容会被挡掉，
+                        // 玻璃就退化成一张半透明贴纸，看不到任何折射。
+                        Box(
                             modifier = Modifier
                                 .navigationBarsPadding()
                                 .padding(horizontal = 20.dp, vertical = 8.dp)
                                 .fillMaxWidth()
                                 .height(56.dp)
-                                .shadow(
-                                    elevation = dockElevation,
-                                    shape = RoundedCornerShape(28.dp),
-                                    clip = false,
+                                // 玻璃下面垫一层极淡的白：效果正常时只是让胶囊边界更清楚，
+                                // 万一设备/ROM 上 backdrop 画不出来（老 GPU、RenderEffect 被禁），
+                                // 退化成"磨砂胶囊"而不是一条完全看不见的透明带。
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(
+                                    Color.White.copy(alpha = if (dockDark) 0.08f else 0.22f),
+                                )
+                                .drawBackdrop(
+                                    backdrop = glassBackdrop,
+                                    shape = { RoundedCornerShape(28.dp) },
+                                    effects = {
+                                        // 模糊把底下的字化成色块，lens 在边缘拉出玻璃的厚度感
+                                        blur(18.dp.toPx())
+                                        lens(24.dp.toPx(), 24.dp.toPx())
+                                    },
                                 ),
                         ) {
                             Row(

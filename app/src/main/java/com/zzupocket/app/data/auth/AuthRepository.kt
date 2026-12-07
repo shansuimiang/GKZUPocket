@@ -24,7 +24,8 @@ import com.zzupocket.app.data.gdkm.GdkmScheduleClient
  * 才叫登录成功**。这一步多花一个请求，换来的是"登录成功却空白课表"这种最难查的现象
  * 在登录当场就暴露，并带上逐跳过程（[TokenStore.loginTrace]）方便反馈。
  *
- * ⚠️ **不持久化密码**：会话过期后需要用户重新登录一次。
+ * ⚠️ **密码可选持久化**：见 [setAutoLoginEnabled]。开启后会话失效会自动用记住的密码
+ * 重登一次（[autoRelogin]），关闭时立刻抹掉密码。
  */
 class AuthRepository(
     private val store: TokenStore,
@@ -135,7 +136,7 @@ class AuthRepository(
                 try {
                     val html = schedule.fetchTimetableHtml(cookie)
                     if (GdkmScheduleClient.looksLikeTimetable(html)) {
-                        persistCas(session, acc, html.length)
+                        persistCas(session, acc, html.length, password)
                         traceOf(session.steps, "⑤ 课表校验通过（${html.length} 字符）")
                             .let(::saveTrace)
                         return LoginStep.Success(
@@ -171,7 +172,7 @@ class AuthRepository(
         // ── 通道 2：AIC 门户 ──────────────────────────────────────────
         try {
             val portal = aic.login(acc, password)
-            persistPortal(portal, acc)
+            persistPortal(portal, acc, password)
             saveTrace(
                 buildString {
                     appendLine("统一认证通道失败：${failure.message}")
@@ -213,6 +214,75 @@ class AuthRepository(
         }
     }
 
+    // ── 自动重登 ─────────────────────────────────────────────────────
+
+    /** 是否开着「Cookie 失效自动重登」 */
+    fun autoLoginEnabled(): Boolean = store.autoLoginEnabled
+
+    /** 本地有没有存着的密码（诊断页展示用，**不返回密码本身**） */
+    fun hasSavedPassword(): Boolean = !store.gdkmPassword.isNullOrBlank()
+
+    /**
+     * 开关自动重登。
+     *
+     * 关掉的同时**立刻删掉已存的密码**：用户关这个开关就是不想让密码留在设备上，
+     * 留着等下次再开再复用属于"开关不生效"。
+     */
+    fun setAutoLoginEnabled(enabled: Boolean) {
+        store.autoLoginEnabled = enabled
+        if (!enabled) store.clearPassword()
+    }
+
+    /**
+     * 用记住的密码自动登录一次。
+     *
+     * @return true = 教务会话重新建立成功（课表可取）
+     *
+     * 刻意做成「整个流程失败就返回 false」而不是抛异常：调用点都是后台兜底
+     * （后台刷新、打开页面时的静默重登），失败时该显示的还是原来那句"请重新登录"。
+     */
+    suspend fun autoRelogin(): Boolean {
+        if (!store.autoLoginEnabled) return false
+        val account = store.account?.takeIf { it.isNotBlank() } ?: return false
+        val password = store.gdkmPassword?.takeIf { it.isNotBlank() } ?: return false
+        // 密码错了就别再存着错密码反复打学校接口（30 分钟锁定就是这么来的）
+        return try {
+            val step = beginLogin(account, password)
+            step.portalOnly.not() && isLoggedIn()
+        } catch (e: AppError.BadCredentials) {
+            store.clearPassword()
+            false
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * 取一个**能用的**教务会话 Cookie：没有就自动重登，仍没有就抛 [AppError.ReLoginRequired]。
+     */
+    suspend fun sessionCookieOrRelogin(): String {
+        currentSessionCookie()?.let { return it }
+        if (autoRelogin()) currentSessionCookie()?.let { return it }
+        throw AppError.ReLoginRequired()
+    }
+
+    /**
+     * 带会话执行一次教务请求，**会话中途失效时自动重登并重试一次**。
+     *
+     * 为什么要包一层：`bzb_jsxsd` 这种 Cookie 没有本地可解的过期时间，
+     * 只有真去请求才知道它死了（返回登录页 → [AppError.ReLoginRequired]）。
+     * 各调用点自己写重试会漏，统一收在这里。
+     */
+    suspend fun <T> withSession(block: suspend (String) -> T): T {
+        val cookie = sessionCookieOrRelogin()
+        return try {
+            block(cookie)
+        } catch (e: AppError.ReLoginRequired) {
+            if (!autoRelogin()) throw e
+            block(sessionCookieOrRelogin())
+        }
+    }
+
     private fun translateVerifyFailure(e: Throwable): Throwable = when {
         e is AppError.ReLoginRequired -> AppError.BadCredentials(
             "统一认证登录成功了，但教务不认这个会话（取课表时又跳回登录页）。" +
@@ -223,7 +293,12 @@ class AuthRepository(
 
     // ── 持久化 ───────────────────────────────────────────────────────
 
-    private fun persistCas(session: GdkmCasClient.Session, account: String, timetableChars: Int) {
+    private fun persistCas(
+        session: GdkmCasClient.Session,
+        account: String,
+        timetableChars: Int,
+        password: String,
+    ) {
         val now = System.currentTimeMillis()
         store.gdkmCookie = session.jwCookie
         store.gdkmCookieAt = now
@@ -234,17 +309,21 @@ class AuthRepository(
             store.gdkmAicCookie = session.aicCookie
             store.gdkmAicCookieAt = now
         }
+        // 只有这时才知道密码是对的（课表都验过了），所以只在这里记
+        if (store.autoLoginEnabled) store.gdkmPassword = password
         // 课表字符数留着不写进 trace 也行，但写进 trace 方便对"是不是空课表"
         store.loginTrace = (session.steps + "⑤ 课表校验通过（$timetableChars 字符）").joinToString("\n")
     }
 
-    private fun persistPortal(session: GdkmAicClient.PortalSession, account: String) {
+    private fun persistPortal(session: GdkmAicClient.PortalSession, account: String, password: String) {
         val now = System.currentTimeMillis()
         store.gdkmAicCookie = session.cookie
         store.gdkmAicCookieAt = now
         store.lastLoginAt = now
         store.account = account
         store.loginChannel = Channel.Aic.name.lowercase()
+        // 门户也登成功了 → 密码是对的，同样记下来（下次优先走统一认证）
+        if (store.autoLoginEnabled) store.gdkmPassword = password
     }
 
     private fun saveTrace(trace: String) {

@@ -1,6 +1,7 @@
 package com.zzupocket.app
 
 import android.content.Intent
+import android.net.Uri
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,6 +16,9 @@ import androidx.lifecycle.lifecycleScope
 import com.zzupocket.app.core.AppGraph
 import com.zzupocket.app.data.prefs.DarkMode
 import com.zzupocket.app.data.prefs.UiPrefs
+import com.zzupocket.app.ui.about.AutoUpdateCheck
+import com.zzupocket.app.ui.about.UpdateAvailableDialog
+import com.zzupocket.app.ui.about.UpdateChecker
 import com.zzupocket.app.ui.nav.AppNav
 import com.zzupocket.app.ui.nav.AppRoutes
 import com.zzupocket.app.ui.theme.ZZUPocketTheme
@@ -35,6 +39,9 @@ class MainActivity : ComponentActivity() {
      */
     private var widgetRoute by mutableStateOf<String?>(null)
     private var routeToken by mutableStateOf(0)
+
+    /** 启动时查到的「有新版本」（null = 不打扰） */
+    private var updatePrompt by mutableStateOf<AutoUpdateCheck.Prompt?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +79,28 @@ class MainActivity : ComponentActivity() {
                 darkTinted = prefs.darkTinted,
             ) {
                 AppNav(initialRoute = widgetRoute, routeToken = routeToken)
+                // 有新版本就弹一次；弹窗自己是一个 window，放在这里只是图省事
+                updatePrompt?.let { prompt ->
+                    UpdateAvailableDialog(
+                        prompt = prompt,
+                        onDismiss = {
+                            updatePrompt = null
+                            lifecycleScope.launch {
+                                runCatching {
+                                    AutoUpdateCheck.skip(AppGraph.uiPrefsStore, prompt.tag)
+                                }
+                            }
+                        },
+                        onDownload = {
+                            updatePrompt = null
+                            runCatching {
+                                startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker.RELEASES_PAGE)),
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
 
@@ -91,6 +120,15 @@ class MainActivity : ComponentActivity() {
         // 而"没有组件"和"不想要上课提醒"是两件无关的事。
         lifecycleScope.launch {
             runCatching { ClassReminder.arm(this@MainActivity) }
+        }
+
+        // 每天最多查一次更新（间隔与"同一版本只弹一次"的策略见 AutoUpdateCheck）。
+        // 整个过程包在 runCatching 里：查更新失败绝不能影响开 App。
+        lifecycleScope.launch {
+            val prompt = runCatching {
+                AutoUpdateCheck.maybeCheck(AppGraph.uiPrefsStore, BuildConfig.VERSION_NAME)
+            }.getOrNull()
+            if (prompt != null) updatePrompt = prompt
         }
     }
 

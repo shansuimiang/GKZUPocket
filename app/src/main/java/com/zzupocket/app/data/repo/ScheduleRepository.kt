@@ -62,10 +62,12 @@ class ScheduleRepository(
      * 比让用户猜开学日期靠谱得多。取不到才留 null，退回到 `WeekSettings` 那套兜底。
      */
     suspend fun refreshSemesters() {
-        val cookie = auth.requireSessionCookie()
-        val parsed = XskbParser.parse(gdkm.fetchTimetableHtml(cookie))
-        // 主框架页的「第 N 周」是学校自己的口径；失败不影响同步，所以整段吞掉异常
-        val currentWeek = runCatching { gdkm.fetchCurrentWeek(cookie) }.getOrNull()
+        // withSession：会话可能已经被学校清掉，本地存着密码时先自动重登一次再来
+        val (parsed, currentWeek) = auth.withSession { cookie ->
+            val html = gdkm.fetchTimetableHtml(cookie)
+            // 主框架页的「第 N 周」是学校自己的口径；失败不影响同步，所以单独吞掉异常
+            XskbParser.parse(html) to runCatching { gdkm.fetchCurrentWeek(cookie) }.getOrNull()
+        }
 
         val name = parsed.termName ?: DEFAULT_TERM_NAME
         val schoolYear = parsed.schoolYear ?: name.substringBefore('-')
@@ -113,8 +115,7 @@ class ScheduleRepository(
      * 只清理 `source = "eas"`（教务来源的历史键名）的记录 —— **自定义日程不能被误删**。
      */
     suspend fun refreshCourseTable(semesterId: Int) {
-        val cookie = auth.requireSessionCookie()
-        val html = gdkm.fetchTimetableHtml(cookie)
+        val html = auth.withSession { cookie -> gdkm.fetchTimetableHtml(cookie) }
         val parsed = XskbParser.parse(html)
         if (parsed.courses.isEmpty()) {
             // 「结构认得但没课」和「结构都不认得」要分开说：前者是学校还没排课/

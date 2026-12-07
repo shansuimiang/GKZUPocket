@@ -1,5 +1,6 @@
 package com.zzupocket.app.ui.login
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zzupocket.app.core.AppGraph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,8 +101,9 @@ fun LoginScreen(
             ) {
                 Text(
                     text = "App 会替你向学校认证页提交一次账号密码，换回教务的会话 Cookie。" +
-                        "密码只用于这一次提交，不会存在手机上。" +
-                        "会话过期后需要重新登录一次 —— 学校没给这个系统留自动续期。" +
+                        "勾选下面的「记住密码」后，密码会存进系统的加密存储（不进备份），" +
+                        "教务会话被学校清掉时自动重登一次，不用再手输。" +
+                        "取消勾选或去「登录状态」页关掉，密码立刻删除。" +
                         "首次登录前如果没改过密码，请先确认学校的默认密码规则。",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp),
@@ -152,6 +156,39 @@ fun LoginScreen(
                     }
                 }
             }
+            // 「记住密码」：默认勾上（用户要的就是"不用再登一次"），但它就摆在登录按钮上面，
+            // 不想存的人一眼能取消 —— 取消会立刻抹掉本地已有密码
+            var rememberPassword by remember {
+                mutableStateOf(AppGraph.authRepository.autoLoginEnabled())
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val next = !rememberPassword
+                        rememberPassword = next
+                        AppGraph.authRepository.setAutoLoginEnabled(next)
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = rememberPassword,
+                    onCheckedChange = {
+                        rememberPassword = it
+                        AppGraph.authRepository.setAutoLoginEnabled(it)
+                    },
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("记住密码（会话失效自动登录）", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "密码存进系统加密存储，只用于自动重登；不进备份，取消即删除",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             Button(
                 onClick = vm::submitCredentials,
                 enabled = !state.busy && state.inputIssue == null,

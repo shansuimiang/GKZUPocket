@@ -28,12 +28,12 @@ android {
         applicationId = "com.zzupocket.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 135
+        versionCode = 137
         // 版本号不带 -P6 那种阶段后缀（阶段划分是 docs 的事）；预发行用标准 rc 标记（如 0.33.0-rc1），
         // AppUpdate.compareVersions 对它有专门规则：rc < 同号正式版，正式版发布后已装 rc 的用户能看到红点。
         // ⚠️ 升级判断只认 versionCode（Android 的规则），versionName 是给人看的；
         // 所以改名号（哪怕是"变小"的数字）都不会影响覆盖安装，每次发版 versionCode 必须 +1。
-        versionName = "1.2.4"
+        versionName = "1.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 界面只有中文（外加无语言后缀的默认资源）；不带这一行会把 AppCompat/Material
         // 自带的几十种语言一起打进 resources.arsc。纯体积优化，运行行为不变。
@@ -81,6 +81,13 @@ android {
         buildConfig = true
     }
 
+    // AGP 8.7.3 自带的 lint 用老 UAST 解析器，碰到 Kotlin 2.2 的元数据会直接崩
+    // （IncompatibleClassChangeError: NonNullableMutableLiveDataDetector）。
+    // 这是工具链版本错配，不是代码问题：release 构建跳过 lintVital，
+    // 平时仍可手动跑 `gradlew :app:lintDebug`。等 AGP 升到与 Kotlin 2.2 配套的版本再去掉。
+    lint {
+        checkReleaseBuilds = false
+    }
     packaging {
         resources.excludes += setOf(
             "/META-INF/{AL2.0,LGPL2.1}",
@@ -117,6 +124,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+
+    // Liquid Glass 底栏：Kyant0/AndroidLiquidGlass 的 backdrop（Apache-2.0）。
+    // 需要 Kotlin 2.2+ 与 Compose 1.9（见 gradle/libs.versions.toml 的 kotlin / composeBom）。
+    implementation(libs.backdrop)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     // Material You 配色生成（由种子色算出整套 M3 浅/深配色，见 ui/theme/MaterialYouScheme.kt）

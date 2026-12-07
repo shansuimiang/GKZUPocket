@@ -70,18 +70,15 @@ class GradesViewModel : ViewModel() {
     val state: StateFlow<GradesUiState> = _state.asStateFlow()
 
     fun load(termId: String? = null) {
-        val cookie = auth.currentSessionCookie()
-        if (cookie == null) {
-            _state.update { it.copy(loggedIn = false, needLogin = true, busy = false, loadedOnce = true) }
-            return
-        }
-        _state.update { it.copy(loggedIn = true, busy = true, error = null, needLogin = false) }
+        // 不再在这里"没 Cookie 就直接让去登录"：会话可能是被学校清掉的，而本地存着密码，
+        // auth.withSession 会自己重登一次。真的登不上才在 catch 里落到 needLogin。
+        _state.update { it.copy(loggedIn = auth.isLoggedIn(), busy = true, error = null, needLogin = false) }
         viewModelScope.launch {
             try {
                 // 2026-11-28 实测：新版教务的成绩是 layui table 的 JSON 接口
                 // /jsxsd/kscj/cjcx_list?…&pageNum=1&pageSize=200，老的 xscj/cjcx_list
                 // 已被学校下线（返回「系统功能暂未开放」）。所以优先走 JSON。
-                val body = client.fetchGradesJson(cookie, termId)
+                val body = auth.withSession { cookie -> client.fetchGradesJson(cookie, termId) }
                 val outcome = QzGradeParser.parse(body, termId)
                 val r = outcome.result
                 _state.update {

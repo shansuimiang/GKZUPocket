@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zzupocket.app.core.WeekSettings
@@ -177,6 +178,20 @@ data class UiPrefs(
     val classReminderEnabled: Boolean = false,
     /** 提前多少分钟提醒（默认 15；1..120） */
     val classReminderLeadMin: Int = 15,
+    /**
+     * 上次自动检查更新的时间（毫秒；0 = 从没查过）。
+     *
+     * 只在启动时用：距上次 ≥ 24 小时才去问一次 GitHub，避免每次冷启动都打一次 API
+     * （GitHub 未认证请求限额是每小时 60 次，也不该拿用户的流量做无意义的轮询）。
+     */
+    val updateCheckedAt: Long = 0L,
+    /**
+     * 用户已经点过「稍后」的那个版本 tag。
+     *
+     * 作用：同一个版本一天只弹一次。不记的话，用户明确表示"现在不装"以后
+     * 每次进 App 都被同一个弹窗糊脸。
+     */
+    val updateSkippedTag: String? = null,
 ) {
     val dayCount: Int get() = if (showWeekend) 7 else 5
 
@@ -256,6 +271,8 @@ class UiPrefsStore(context: Context) {
             waterElecUrl = p[KEY_WATER_ELEC_URL]?.takeIf { it.isNotBlank() },
             classReminderEnabled = p[KEY_CLASS_REMINDER_ENABLED] ?: false,
             classReminderLeadMin = (p[KEY_CLASS_REMINDER_LEAD_MIN] ?: 15).coerceIn(1, 120),
+            updateCheckedAt = p[KEY_UPDATE_CHECKED_AT] ?: 0L,
+            updateSkippedTag = p[KEY_UPDATE_SKIPPED_TAG]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -353,6 +370,18 @@ class UiPrefsStore(context: Context) {
     /** 提前多少分钟提醒（夹到 1..120，避免存进 0 或离谱值） */
     suspend fun setClassReminderLeadMin(minutes: Int) = store.edit { p ->
         p[KEY_CLASS_REMINDER_LEAD_MIN] = minutes.coerceIn(1, 120)
+    }
+
+    /**
+     * 记一次自动检查更新的结果。
+     *
+     * @param checkedAt 这次检查的时刻（毫秒）。**不管有没有新版本都要写** ——
+     *   它是"下次什么时候才允许再问"的锚点，只在有更新时写会导致没更新时每次启动都查。
+     * @param skippedTag 用户点了「稍后」的那个 tag；没点过传 null（保留旧值）
+     */
+    suspend fun setUpdateCheck(checkedAt: Long, skippedTag: String? = null) = store.edit { p ->
+        p[KEY_UPDATE_CHECKED_AT] = checkedAt
+        skippedTag?.let { p[KEY_UPDATE_SKIPPED_TAG] = it }
     }
 
     // ── 教学周参数（按学期分开存）──────────────────────────────────────
@@ -467,6 +496,8 @@ class UiPrefsStore(context: Context) {
         val KEY_WATER_ELEC_URL = stringPreferencesKey("water_elec_url")
         val KEY_CLASS_REMINDER_ENABLED = booleanPreferencesKey("class_reminder_enabled")
         val KEY_CLASS_REMINDER_LEAD_MIN = intPreferencesKey("class_reminder_lead_min")
+        val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
+        val KEY_UPDATE_SKIPPED_TAG = stringPreferencesKey("update_skipped_tag")
 
         /** 旧版（0.31.6 及以前）周次锚点：只保留键名用于一次性清理 */
         val KEY_GMS_WEEK_ONE = androidx.datastore.preferences.core.longPreferencesKey("gms_week_one_epoch_day")
