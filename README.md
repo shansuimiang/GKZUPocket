@@ -58,44 +58,6 @@
 - **仓库里没有任何人的身份凭据**。宿舍水电那条链接靠 `openid` + 学号认人，属于「谁拿到都能查你家用电」的凭据，所以代码里只放学校参数，每人自己长按卡片粘贴一次自己的链接；测试用的姓名/学号/身份证号/教师名全部是替换过的假数据。
 - 会话 Cookie 失效后 App 会明确提示重新登录（学校会话没有自动续期）。
 
-## 构建
-
-环境：Android Studio（AGP 8.7.3）、JDK **21**（Gradle 8.14 不支持 JDK 25，Android Studio 自带 JBR 是 25，需另指一个 21）、Android SDK 36、minSdk 31。
-
-```bash
-# 1. SDK 路径（不要提交）
-echo 'sdk.dir=/path/to/Android/Sdk' > local.properties
-
-# 2. 编译 / 装到真机
-./gradlew :app:assembleDebug
-./gradlew :app:installDebug
-
-# 3. 单元测试（287 例，纯离线）
-./gradlew :app:testDebugUnitTest
-```
-
-- 依赖走阿里云镜像（见 `settings.gradle.kts`）。
-- 界面只有中文，`resConfigs("zh")` 把其它语言资源裁掉，`assembleRelease` 开 R8 + 资源压缩，体积约 6 MB。
-- 没有 `keystore.properties` 时 release 包用 debug 签名（**只能自己装**，不能上应用市场）。要正式签名就在仓库根放 `keystore.properties`（已 gitignore）：
-
-```properties
-storeFile=/绝对路径/release.jks
-storePassword=…
-keyAlias=…
-keyPassword=…
-```
-
-- 真实网络用例默认跳过，需要时用环境变量开：
-
-```powershell
-$env:GDKM_LIVE='1'
-$env:GDKM_LIVE_ACCOUNT='学号'
-$env:GDKM_LIVE_PASSWORD='密码'
-$env:GDKM_WATER_URL='https://xqh5.17wanxiao.com/userwaterelec/index.html#/login?openid=…&outid=…'
-./gradlew :app:testDebugUnitTest
-```
-
-> 学校连续多次密码错误会**锁定 30 分钟**，别拿真账号反复试。
 
 ## 目录
 
