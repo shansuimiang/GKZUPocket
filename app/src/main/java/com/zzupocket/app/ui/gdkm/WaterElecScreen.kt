@@ -23,11 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,16 +71,15 @@ import kotlinx.coroutines.launch
 /**
  * 宿舍水电（完美校园）。
  *
- * 用户从完美校园 H5 里复制出来的那条链接带着 openid / outid（学号）/ name，
- * 打开 [GdkmWaterElecClient.SWAEServlet] 只需要这三样 + 学校代码，不依赖微信也不依赖 Cookie，
- * 所以这里直接做成原生页：剩余电量、今日用电、累计购电、最近几天用量。
- *
- * 链接会随 token 过期，首页卡片长按可以换一条；解析不出身份时回退到网页版。
+ * 登录后使用 App 当前学号查询本人已绑定宿舍；原 H5 链接仅作为未登录时的兼容入口。
+ * 页面展示剩余电量、最近一日用电、近 7 天日均和按日均估算的可用天数。
  */
 data class WaterElecUiState(
     val busy: Boolean = false,
     val error: String? = null,
+    val needLogin: Boolean = false,
     val needLink: Boolean = false,
+    val usingLink: Boolean = false,
     val snapshot: GdkmWaterElecClient.Snapshot? = null,
     val loadedOnce: Boolean = false,
 )
@@ -86,14 +87,32 @@ data class WaterElecUiState(
 class WaterElecViewModel : ViewModel() {
     private val client = AppGraph.gdkmWaterElecClient
     private val prefs = AppGraph.uiPrefsStore
+    private val auth = AppGraph.authRepository
 
     private val _state = MutableStateFlow(WaterElecUiState())
     val state: StateFlow<WaterElecUiState> = _state.asStateFlow()
 
     fun load() {
-        _state.update { it.copy(busy = true, error = null) }
+        _state.update { it.copy(busy = true, error = null, needLogin = false, needLink = false) }
         viewModelScope.launch {
+            val account = auth.currentAccount()?.trim().orEmpty()
+            var usedLink = account.isEmpty()
             try {
+                if (account.isNotEmpty()) {
+                    val snapshot = client.fetch(account)
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            loadedOnce = true,
+                            needLogin = false,
+                            needLink = false,
+                            usingLink = false,
+                            snapshot = snapshot,
+                        )
+                    }
+                    return@launch
+                }
+
                 val url = prefs.flow.first().waterElecUrl ?: GdkmPortals.WATER_ELEC_DEFAULT_URL
                 val session = client.sessionOf(url)
                 if (session == null) {
@@ -101,19 +120,35 @@ class WaterElecViewModel : ViewModel() {
                         it.copy(
                             busy = false,
                             loadedOnce = true,
+                            needLogin = true,
                             needLink = true,
-                            error = "这条链接里没有 openid / 学号，长按首页的「宿舍水电」卡片换一条完美校园的链接。",
+                            usingLink = true,
+                            snapshot = null,
+                            error = "请登录后使用当前学号查询，或长按首页「宿舍水电」卡片配置完美校园链接。",
                         )
                     }
                     return@launch
                 }
                 val snapshot = client.fetch(session)
                 _state.update {
-                    it.copy(busy = false, loadedOnce = true, needLink = false, snapshot = snapshot)
+                    it.copy(
+                        busy = false,
+                        loadedOnce = true,
+                        needLogin = true,
+                        needLink = false,
+                        usingLink = true,
+                        snapshot = snapshot,
+                    )
                 }
             } catch (e: Throwable) {
                 _state.update {
-                    it.copy(busy = false, loadedOnce = true, error = e.toUserMessage())
+                    it.copy(
+                        busy = false,
+                        loadedOnce = true,
+                        needLogin = auth.currentAccount().isNullOrBlank(),
+                        usingLink = usedLink,
+                        error = e.toUserMessage(),
+                    )
                 }
             }
         }
@@ -125,10 +160,17 @@ class WaterElecViewModel : ViewModel() {
 fun WaterElecScreen(
     onBack: () -> Unit,
     onOpenWeb: () -> Unit,
+    onOpenLogin: () -> Unit,
     vm: WaterElecViewModel = viewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { if (!state.loadedOnce) vm.load() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        // 从登录页返回时 ViewModel 仍在，但账号已经从空变为当前学号，需要主动重查。
+        if (state.loadedOnce && state.needLogin && !AppGraph.authRepository.currentAccount().isNullOrBlank()) {
+            vm.load()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -153,7 +195,20 @@ fun WaterElecScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            DescriptionText("数据来自完美校园的宿舍水电服务，只读查询，与学校网页一致。")
+            DescriptionText("登录后仅使用当前学号查询本人已绑定宿舍。数据来自完美校园，只读查询。")
+
+            if (state.needLogin) {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("使用当前学号查询", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "登录后即可自动显示已绑定宿舍，无需复制水电链接。",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(onClick = onOpenLogin) { Text("去登录") }
+                    }
+                }
+            }
 
             when {
                 state.busy && state.snapshot == null -> Row(
@@ -176,9 +231,34 @@ fun WaterElecScreen(
                     val s = state.snapshot!!
                     BalanceCard(s)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MiniStat("今日用电", "${trim(s.todayUse)} 度", Modifier.weight(1f))
+                        MiniStat(
+                            "最近一日用电",
+                            s.todayUse?.let { "${trim(it)} 度" } ?: "—",
+                            Modifier.weight(1f),
+                        )
                         MiniStat("累计购电", "${trim(s.totalBought)} 度", Modifier.weight(1f))
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MiniStat(
+                            "近 7 天日均",
+                            s.dailyAverage?.let { "${trim(it)} 度/天" } ?: "—",
+                            Modifier.weight(1f),
+                        )
+                        MiniStat(
+                            "预计还能用",
+                            s.estimatedDays?.let { "$it 天" } ?: "—",
+                            Modifier.weight(1f),
+                        )
+                    }
+                    Text(
+                        if (s.week.isEmpty()) {
+                            "暂无每日用电记录，无法计算日均和预计可用天数。"
+                        } else {
+                            "按最近 ${s.week.size} 天记录估算，仅供参考；日均为 0 时不估算可用天数。"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (s.week.isNotEmpty()) WeekCard(s.week)
                     if (s.deviceStatus.isNotBlank()) {
                         Text(
@@ -189,21 +269,22 @@ fun WaterElecScreen(
                     }
                     if (s.updatedAt.isNotBlank()) {
                         Text(
-                            "更新于 ${s.updatedAt}",
+                            "数据截至 ${s.updatedAt} · 电表数据约有一天延迟",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
-                        Text("打开完美校园网页版（充值）")
-                    }
                 }
             }
 
-            if (state.error != null || state.needLink) TutorialCard()
+            if (state.usingLink && (state.error != null || state.needLink)) TutorialCard()
 
             Text(
-                "链接会过期，过期后长按首页的「宿舍水电」卡片换一条新的完美校园链接即可。",
+                if (state.usingLink) {
+                    "当前使用完美校园链接查询；登录后会自动改用当前登录学号。"
+                } else {
+                    "预计天数按剩余电量 ÷ 近 7 天日均用电向下取整，实际使用时间会随用电变化。"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -265,7 +346,7 @@ private fun WeekCard(week: List<GdkmWaterElecClient.DayUse>) {
     val max = week.maxOf { it.use }.coerceAtLeast(1.0)
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("最近几天用电", style = MaterialTheme.typography.titleSmall)
+            Text("最近 ${week.size} 天用电", style = MaterialTheme.typography.titleSmall)
             week.forEach { day ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -463,4 +544,8 @@ private fun copyTutorialUrl(context: Context) {
 }
 
 private fun trim(v: Double): String =
-    if (v == v.toLong().toDouble()) v.toLong().toString() else String.format("%.1f", v)
+    if (v == v.toLong().toDouble()) {
+        v.toLong().toString()
+    } else {
+        String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+    }

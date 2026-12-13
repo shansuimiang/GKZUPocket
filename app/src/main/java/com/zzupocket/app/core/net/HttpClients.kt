@@ -119,4 +119,20 @@ object HttpClients {
     val gdkmData: OkHttpClient by lazy {
         builder(minIntervalMs = 300).followRedirects(true).build()
     }
+
+    /**
+     * 学习通（超星）用的客户端。
+     *
+     * 与 gdkm 系**完全隔离**：另一套账号体系（超星手机号/学号，不经过学校统一认证），
+     * 会话 Cookie 跨 `passport2` / `notice` / `mooc1` / `mooc2-ans` 多个子域。
+     * 因此这里**不挂 CookieJar**（同 gdkm 的约定），由
+     * [com.zzupocket.app.data.xuexitong.XuexitongApi] 在自己的 `newBuilder()` 里挂上
+     * 可持久化的 jar —— 那张 jar 需要落盘，生命周期比这个单例更长。
+     *
+     * 限频放宽到 600ms：学习通对短时高频请求的风控比学校教务更激进，
+     * 而通知列表本来也不需要秒级新鲜度。
+     */
+    val chaoxing: OkHttpClient by lazy {
+        builder(minIntervalMs = 600).followRedirects(true).build()
+    }
 }

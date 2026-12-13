@@ -4,8 +4,11 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="secure_prefs.xml" />
+        <!-- 学习通（超星）账号密码 + 会话 Cookie，与教务令牌同理不入备份 -->
+        <exclude domain="sharedpref" path="secure_xuexitong.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="secure_prefs.xml" />
+        <exclude domain="sharedpref" path="secure_xuexitong.xml" />
     </device-transfer>
 </data-extraction-rules>

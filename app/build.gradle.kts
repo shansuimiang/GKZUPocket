@@ -28,12 +28,12 @@ android {
         applicationId = "com.zzupocket.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 137
+        versionCode = 140
         // 版本号不带 -P6 那种阶段后缀（阶段划分是 docs 的事）；预发行用标准 rc 标记（如 0.33.0-rc1），
         // AppUpdate.compareVersions 对它有专门规则：rc < 同号正式版，正式版发布后已装 rc 的用户能看到红点。
         // ⚠️ 升级判断只认 versionCode（Android 的规则），versionName 是给人看的；
         // 所以改名号（哪怕是"变小"的数字）都不会影响覆盖安装，每次发版 versionCode 必须 +1。
-        versionName = "1.3.1"
+        versionName = "1.3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 界面只有中文（外加无语言后缀的默认资源）；不带这一行会把 AppCompat/Material
         // 自带的几十种语言一起打进 resources.arsc。纯体积优化，运行行为不变。
@@ -135,7 +135,19 @@ dependencies {
 
     // 网络（不用 Retrofit：接口少，且 CAS 登录的 POST 走 query string，裸 OkHttp 更直接）
     implementation(libs.okhttp)
+    // 快递协议层用它打请求日志（Net.kt / NetDebug），debug 包才开
+    implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
+    // 教务原生页：把学校服务端 HTML 安全解析成结构化数据，不用 WebView 代替原生界面。
+    implementation("org.jsoup:jsoup:1.18.3")
+
+    // 快递（取件码聚合，来自 MaShangQu-APP）：
+    // · zxing：取件码二维码 / CODE128 渲染
+    // · webkit：顺丰极验页需要 WebViewAssetLoader 提供 https origin（assets/sf_geetest.html）
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.webkit:webkit:1.11.0")
+    // 包裹缩略图 / 详情图 / 拼多多二次验证的图片选项（上游同款依赖）
+    implementation("io.coil-kt:coil-compose:2.6.0")
 
     // 本地存储
     implementation(libs.androidx.room.runtime)

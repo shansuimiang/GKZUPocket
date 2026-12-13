@@ -23,6 +23,18 @@ internal class HostCookieJar {
     /** key = 小写域名；value = 有序的 name→value（保持服务端下发顺序，日志更好对） */
     private val buckets = LinkedHashMap<String, LinkedHashMap<String, String>>()
 
+    /** 将已保存的 `k=v; k2=v2` 请求头放回指定主机桶，用于 CAS 免密换门户票据。 */
+    fun seed(host: String, cookieHeader: String) {
+        val bucket = buckets.getOrPut(host.lowercase()) { LinkedHashMap() }
+        cookieHeader.split(';').forEach { part ->
+            val item = part.trim()
+            if ('=' !in item) return@forEach
+            val name = item.substringBefore('=').trim()
+            val value = item.substringAfter('=').trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) bucket[name] = value
+        }
+    }
+
     /** 吸收一条响应里的全部 `Set-Cookie` */
     fun absorb(response: Response) {
         val host = response.request.url.host.lowercase()

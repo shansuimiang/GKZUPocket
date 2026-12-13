@@ -43,6 +43,19 @@ object QzGradeParser {
         return t.startsWith("{") || t.startsWith("[")
     }
 
+    /** 学校成绩接口直接返回的官方汇总，不在 App 内按单科成绩自行估算。 */
+    data class GradeSummary(
+        val gpa: String? = null,
+        val average: String? = null,
+        val credits: String? = null,
+        val courseCount: String? = null,
+        val statisticsAt: String? = null,
+        val note: String? = null,
+    ) {
+        val hasMetrics: Boolean
+            get() = listOf(gpa, average, credits, courseCount).any { !it.isNullOrBlank() }
+    }
+
     data class Outcome(
         val result: CjcxParser.Result,
         /** 接口自带的提示，如「统计规则发生改变或未计算时，需重新统计。」 */
@@ -51,6 +64,7 @@ object QzGradeParser {
         val count: Int,
         /** 接口返回的业务码，0 = 正常 */
         val code: Int,
+        val summary: GradeSummary = GradeSummary(),
     )
 
     fun parse(body: String, fallbackTerm: String? = null): Outcome {
@@ -95,6 +109,14 @@ object QzGradeParser {
             hint = hint,
             count = count,
             code = code,
+            summary = GradeSummary(
+                gpa = root.str("pjxfjd").blankToNull(),
+                average = root.str("pjcj").blankToNull(),
+                credits = root.str("sxzxf").blankToNull(),
+                courseCount = root.str("sxms").blankToNull(),
+                statisticsAt = root.str("tjsj").blankToNull(),
+                note = root.str("pjxfjdts").blankToNull(),
+            ),
         )
     }
 
@@ -103,4 +125,6 @@ object QzGradeParser {
 
     private fun JsonObject.int(key: String): Int? =
         (this[key] as? JsonPrimitive)?.content?.toIntOrNull()
+
+    private fun String?.blankToNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 }

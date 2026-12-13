@@ -61,13 +61,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zzupocket.app.core.AppGraph
 import com.zzupocket.app.data.gdkm.GdkmPortals
+import com.zzupocket.app.data.gdkm.GdkmWaterElecClient
+import com.zzupocket.app.express.ui.ExpressHomeCard
 import com.zzupocket.app.ui.nav.DOCK_CLEARANCE
 import kotlinx.coroutines.launch
 
 /**
  * 「首页」页（广东科贸职业学院版）。
  *
- * 结构：**今天的时间轴**（上课 / 已完成的专注）+ 今天的日程 + 快速入口（成绩、图书馆网页）。
+ * 结构：**今天的时间轴**（上课 / 已完成的专注）+ 快递取件码 + 今天的日程 +
+ * 快速入口（成绩、图书馆网页、宿舍水电、网络报修）。
  * 时间轴只做"我这一天长什么样"，不做成就/打卡那套通用番茄钟的东西，
  * 也不画课间空档、不提示"够不够一个番茄"—— 那些是替用户做安排，属于噪音。
  */
@@ -77,6 +80,7 @@ fun TodayScreen(
     onOpenLogin: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenSchedule: () -> Unit,
+    onOpenExpress: () -> Unit = {},
     onOpenGrades: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenWaterElec: () -> Unit = {},
@@ -85,6 +89,7 @@ fun TodayScreen(
 ) {
     val timeline by timelineVm.state.collectAsStateWithLifecycle()
     val loggedIn = remember { mutableStateOf(AppGraph.authRepository.isLoggedIn()) }
+    var waterAccount by remember { mutableStateOf(AppGraph.authRepository.currentAccount()) }
 
     // 首页模块自定义：顺序 + 隐藏，从 UiPrefs 读
     val scope = rememberCoroutineScope()
@@ -96,14 +101,19 @@ fun TodayScreen(
     // 宿舍水电链接编辑（token 会过期，长按卡片换链接）
     var showWaterLinkDialog by remember { mutableStateOf(false) }
 
-    // 首页卡片上直接显示剩余电量：进首页时顺手查一次（完美校园的接口很轻，2 个请求）。
-    // 链接换过（uiPrefs 变）就重查；查不到就退回成一句提示，不打扰用户。
-    var waterBalance by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(uiPrefs?.waterElecUrl) {
-        val url = uiPrefs?.waterElecUrl ?: GdkmPortals.WATER_ELEC_DEFAULT_URL
-        val session = AppGraph.gdkmWaterElecClient.sessionOf(url) ?: return@LaunchedEffect
-        waterBalance = runCatching {
-            AppGraph.gdkmWaterElecClient.fetch(session).balance
+    // 登录后固定查当前学号；只有未登录时才使用旧链接。失败不会在两个账号之间串联查询。
+    var waterSnapshot by remember { mutableStateOf<GdkmWaterElecClient.Snapshot?>(null) }
+    LaunchedEffect(waterAccount, uiPrefs?.waterElecUrl) {
+        waterSnapshot = null
+        waterSnapshot = runCatching {
+            val account = waterAccount?.trim().orEmpty()
+            if (account.isNotEmpty()) {
+                AppGraph.gdkmWaterElecClient.fetch(account)
+            } else {
+                val url = uiPrefs?.waterElecUrl ?: GdkmPortals.WATER_ELEC_DEFAULT_URL
+                val session = AppGraph.gdkmWaterElecClient.sessionOf(url) ?: return@LaunchedEffect
+                AppGraph.gdkmWaterElecClient.fetch(session)
+            }
         }.getOrNull()
     }
 
@@ -111,6 +121,7 @@ fun TodayScreen(
     // 少了这一步，登录成功回到「首页」仍会显示"未登录"——因为 ViewModel 不会重建。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         loggedIn.value = AppGraph.authRepository.isLoggedIn()
+        waterAccount = AppGraph.authRepository.currentAccount()
         timelineVm.reload()
     }
 
@@ -153,6 +164,10 @@ fun TodayScreen(
                         // ① 今天的时间轴：上课 / 已完成的专注（课间空档不画，见 TodayTimelineCard 的注释）
                         TodayTimelineCard(state = timeline, onOpenSchedule = onOpenSchedule)
 
+                    TodayModules.TODAY_MODULE_EXPRESS ->
+                        // ①.5 快递：四平台取件码聚合入口（卡片本身不联网，角标读快递页上次刷新的缓存）
+                        ExpressHomeCard(onOpen = onOpenExpress)
+
                     TodayModules.TODAY_MODULE_SCHEDULE ->
                         // ② 今天的日程：自己在课表里加的（没有就不显示这张卡）
                         TodayCustomScheduleCard(
@@ -172,9 +187,16 @@ fun TodayScreen(
                         QuickEntryCard(
                             icon = Icons.Filled.WaterDrop,
                             title = "宿舍水电",
-                            subtitle = waterBalance
-                                ?.let { "剩余 ${formatKwh(it)} 度 · 长按换链接" }
-                                ?: "剩余电量 · 长按换链接",
+                            subtitle = waterSnapshot?.let { snapshot ->
+                                buildString {
+                                    append("剩余 ${formatKwh(snapshot.balance)} 度")
+                                    snapshot.estimatedDays?.let { append(" · 约可用 $it 天") }
+                                }
+                            } ?: if (waterAccount.isNullOrBlank()) {
+                                "登录后查询 · 长按配置链接"
+                            } else {
+                                "查看绑定宿舍与近 7 天用电"
+                            },
                             onOpen = onOpenWaterElec,
                             onLongClick = { showWaterLinkDialog = true },
                         )
@@ -229,9 +251,8 @@ fun TodayScreen(
 /**
  * 宿舍水电链接编辑框。
  *
- * 为什么需要它：完美校园的 H5 页面靠 URL 里的 `openid`+`token` 认人，token 由学校统一身份
- * 授权后签发、会过期。过期后只能重新从「完美校园」里点进水电页、复制那条新链接，粘到这里。
- * 留空 = 回到内置的默认链接。
+ * 登录后的原生查询只使用当前学号，不读取这里链接中的身份。此设置保留给未登录兼容查询
+ * 以及打开完美校园 H5；留空 = 回到内置的学校入口。
  */
 @Composable
 private fun WaterElecLinkDialog(
@@ -246,8 +267,8 @@ private fun WaterElecLinkDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "把完美校园里水电页的网址完整粘贴进来（含 openid 与 token）。" +
-                        "如果页面提示要重新登录，就是这条链接的 token 过期了，从完美校园再取一条即可。",
+                    "未登录时可用完美校园水电页链接兼容查询；登录后会自动改用 App 当前学号。" +
+                        "此链接也用于打开完美校园网页版进行充值。",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(

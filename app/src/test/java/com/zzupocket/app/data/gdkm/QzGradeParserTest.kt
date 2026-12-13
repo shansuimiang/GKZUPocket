@@ -57,4 +57,31 @@ class QzGradeParserTest {
         assertEquals(-1, outcome.code)
         assertTrue(outcome.result.grades.isEmpty())
     }
+
+    @Test
+    fun `官方GPA汇总兼容字符串和数字`() {
+        val body = """
+            {
+              "code":0, "count":0, "data":[],
+              "pjxfjd":3.76, "pjcj":"88.20", "sxzxf":42.5, "sxms":"15",
+              "tjsj":"2026-12-11 00:30:00", "pjxfjdts":"以学校统计口径为准"
+            }
+        """.trimIndent()
+        val summary = QzGradeParser.parse(body).summary
+        assertEquals("3.76", summary.gpa)
+        assertEquals("88.20", summary.average)
+        assertEquals("42.5", summary.credits)
+        assertEquals("15", summary.courseCount)
+        assertEquals("2026-12-11 00:30:00", summary.statisticsAt)
+        assertEquals("以学校统计口径为准", summary.note)
+        assertTrue(summary.hasMetrics)
+    }
+
+    @Test
+    fun `没有官方汇总字段时保持空卡状态`() {
+        val summary = QzGradeParser.parse(fixture("grades-empty.json")).summary
+        assertTrue(!summary.hasMetrics)
+        assertEquals(null, summary.gpa)
+        assertEquals("统计规则发生改变或未计算时，需重新统计。", summary.note)
+    }
 }

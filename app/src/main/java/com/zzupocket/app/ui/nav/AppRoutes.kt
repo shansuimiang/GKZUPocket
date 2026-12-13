@@ -12,6 +12,7 @@ object AppRoutes {
     /** 底部导航的 tab */
     const val TODAY = "today"
     const val SCHEDULE = "schedule"
+    const val ACADEMIC = "academic"
     const val FOCUS = "focus"
     const val CAMPUS = "campus"
 

@@ -62,6 +62,90 @@ class GdkmCasClient(private val client: OkHttpClient) {
     )
 
     suspend fun login(account: String, password: String): Session = withContext(Dispatchers.IO) {
+        loginInternal(account, password, LOGIN_URL, SERVICE_ENCODED, targetName = "教务")
+    }
+
+    /**
+     * CAS → AicLogin → `/xsgl/xs/` 融合门户。
+     *
+     * 十项全能只认这条链下发的 `ASP.NET_SessionId`；旧 `/log/xinLogin.ashx` 属于另一套
+     * 智能校园页面，不能拿它的会话代替这里的融合门户会话。
+     */
+    suspend fun loginPortal(account: String, password: String): GdkmAicClient.PortalSession =
+        withContext(Dispatchers.IO) {
+            val session = loginInternal(
+                account = account,
+                password = password,
+                loginUrl = PORTAL_LOGIN_URL,
+                serviceEncoded = PORTAL_SERVICE_ENCODED,
+                targetName = "融合门户",
+            )
+            requirePortalSession(session)
+        }
+
+    /** 用教务登录时已经取得的 CAS_SessionId 免密换融合门户票据，不再次提交密码。 */
+    suspend fun portalFromCas(cookieHeader: String): GdkmAicClient.PortalSession =
+        withContext(Dispatchers.IO) {
+            if (cookieHeader.isBlank()) throw AppError.ReLoginRequired("没有可复用的 CAS 会话")
+            val jar = HostCookieJar().apply { seed(CAS_HOST, cookieHeader) }
+            val steps = mutableListOf<String>()
+            val page = fetch(PORTAL_LOGIN_URL, jar)
+            steps += "① 复用 CAS 会话请求门户票据：HTTP ${page.code}"
+            if (page.code in 200..299) {
+                if (page.body.contains("signupInputUserName")) {
+                    throw AppError.ReLoginRequired("CAS 会话已失效，需要重新登录")
+                }
+                throw AppError.Parse("CAS 没有按预期返回门户票据")
+            }
+            if (page.code !in 300..399 || page.location.isNullOrBlank()) {
+                throw AppError.Network("门户票据请求返回 HTTP ${page.code}")
+            }
+            val landing = followRedirects(
+                initialLocation = page.location,
+                initialUrl = page.url,
+                jar = jar,
+                steps = steps,
+                targetName = "融合门户",
+                sessionRefresh = true,
+            )
+            requirePortalSession(
+                Session(
+                    jwCookie = null,
+                    aicCookie = jar.header(CAS_HOST),
+                    landingUrl = landing,
+                    steps = steps,
+                ),
+            )
+        }
+
+    private fun requirePortalSession(session: Session): GdkmAicClient.PortalSession {
+        val cookie = session.aicCookie
+        val landingPath = session.landingUrl?.toHttpUrlOrNull()?.encodedPath.orEmpty()
+        val established = hasCookie(cookie, "ASP.NET_SessionId") &&
+            landingPath.equals(PORTAL_HOME_PATH, ignoreCase = true)
+        if (!established) {
+            throw AppError.ReLoginRequired(
+                "统一认证后未进入融合门户首页，或没有取得 ASP.NET_SessionId",
+            )
+        }
+        return GdkmAicClient.PortalSession(
+            cookie = cookie,
+            landingUrl = session.landingUrl,
+            established = true,
+            steps = session.steps + "⑤ 已进入融合门户默认首页，ASP.NET_SessionId 已取得",
+        )
+    }
+
+    private fun hasCookie(cookieHeader: String?, name: String): Boolean =
+        cookieHeader?.split(';')?.any { it.trim().substringBefore('=') == name } == true
+
+    private fun loginInternal(
+        account: String,
+        password: String,
+        loginUrl: String,
+        serviceEncoded: String,
+        targetName: String,
+    ): Session {
         val acc = account.trim()
         if (acc.isEmpty() || password.isEmpty()) throw AppError.BadCredentials("请填写学号和密码")
 
@@ -69,7 +153,7 @@ class GdkmCasClient(private val client: OkHttpClient) {
         val steps = mutableListOf<String>()
 
         // ── ① 打开登录页，拿一次性隐藏字段 ─────────────────────────────
-        val page = fetch(LOGIN_URL, jar)
+        val page = fetch(loginUrl, jar)
         steps += "① 登录页 HTTP ${page.code}（${page.body.length} 字节）"
         if (page.code !in 200..299) {
             throw AppError.Network("打不开学校统一认证登录页（HTTP ${page.code}）")
@@ -82,7 +166,7 @@ class GdkmCasClient(private val client: OkHttpClient) {
         val buttonValue = buttonText(page.body).orEmpty()
 
         // 表单 action 是相对路径（./login?service=…），按当前地址解析成绝对地址
-        val postUrl = resolve(page.url, formAction(page.body) ?: "./login?service=$SERVICE_ENCODED")
+        val postUrl = resolve(page.url, formAction(page.body) ?: "./login?service=$serviceEncoded")
 
         // ── ② 提交账号密码 ────────────────────────────────────────────
         val form = FormBody.Builder()
@@ -110,42 +194,14 @@ class GdkmCasClient(private val client: OkHttpClient) {
             else -> throw AppError.Network("学校统一认证返回 HTTP ${post.code}")
         }
 
-        // ── ③ 手动跟跳，直到不再 302 ──────────────────────────────────
-        var next: String? = post.location
-        var landingUrl: String? = postUrl
-        var hops = 0
-        while (!next.isNullOrBlank() && hops < MAX_HOPS) {
-            val target = normalizeScheme(resolve(landingUrl ?: postUrl, next))
-            val hop = fetch(target, jar, referer = landingUrl)
-            landingUrl = hop.url
-            hops++
-            steps += "③-${hops} 跟跳 HTTP ${hop.code}（${hop.body.length} 字节）"
-
-            if (hop.code in 300..399 && !hop.location.isNullOrBlank()) {
-                next = hop.location
-                continue
-            }
-            if (hop.code !in 200..299) {
-                throw AppError.Network("登录后跳转教务失败（HTTP ${hop.code}）")
-            }
-            // 实测：教务未认会话时不是 302，而是 200 + 正文里的
-            // window.location.href='https://aic.gdkm.edu.cn/cas_server/?service=…' JS 跳转。
-            // 若最终页面又回到统一认证，说明票据没被认，继续跟跳没有意义。
-            if (loginRedirectTarget(hop.body) != null) {
-                throw AppError.BadCredentials(
-                    "统一认证过了，但教务没认这张票据（会话没建立）。" +
-                        "常见原因是教务与认证系统不同步，或该账号尚未开通教务权限。",
-                )
-            }
-            // 另一种"没认票据"：200 又把登录表单吐回来（ASP.NET 直接把表单渲染回来）
-            if (hop.body.contains("signupInputPassword") && hop.body.contains("btn_login")) {
-                throw AppError.BadCredentials(
-                    "统一认证过了，但教务又让我重新登录（会话没建立）。请重试一次；" +
-                        "仍不行的话把诊断页结果反馈给开发者",
-                )
-            }
-            next = null
-        }
+        val landingUrl = followRedirects(
+            initialLocation = post.location,
+            initialUrl = postUrl,
+            jar = jar,
+            steps = steps,
+            targetName = targetName,
+            sessionRefresh = false,
+        )
 
         // 正方有时把会话塞在 URL 的路径参数里（…/xsMainV.htmlx;bzb_jsxsd=xxx），
         // 同时也会 Set-Cookie。两条都收，缺一条就会表现成"页面能开、点进去就掉登录"。
@@ -159,12 +215,64 @@ class GdkmCasClient(private val client: OkHttpClient) {
         }
         steps += "④ Cookie：教务 ${jar.names(JW_HOST).size} 个，统一认证 ${jar.names(CAS_HOST).size} 个"
 
-        Session(
+        return Session(
             jwCookie = jwCookie,
             aicCookie = aicCookie,
             landingUrl = landingUrl,
             steps = steps,
         )
+    }
+
+    private fun followRedirects(
+        initialLocation: String?,
+        initialUrl: String,
+        jar: HostCookieJar,
+        steps: MutableList<String>,
+        targetName: String,
+        sessionRefresh: Boolean,
+    ): String {
+        var next: String? = initialLocation
+        var landingUrl: String = initialUrl
+        var hops = 0
+        while (!next.isNullOrBlank() && hops < MAX_HOPS) {
+            val target = normalizeScheme(resolve(landingUrl, next))
+            if (isPortalErrorUrl(target)) {
+                throw AppError.ReLoginRequired("融合门户会话已失效或被拒绝")
+            }
+            val hop = fetch(target, jar, referer = landingUrl)
+            landingUrl = hop.url
+            hops++
+            steps += "③-${hops} 跟跳 HTTP ${hop.code}（${hop.body.length} 字节）"
+
+            if (hop.code in 300..399 && !hop.location.isNullOrBlank()) {
+                next = hop.location
+                continue
+            }
+            if (hop.code !in 200..299) {
+                throw AppError.Network("登录后跳转$targetName 失败（HTTP ${hop.code}）")
+            }
+            // 实测：教务未认会话时不是 302，而是 200 + 正文里的
+            // window.location.href='https://aic.gdkm.edu.cn/cas_server/?service=…' JS 跳转。
+            // 若最终页面又回到统一认证，说明票据没被认，继续跟跳没有意义。
+            if (loginRedirectTarget(hop.body) != null) {
+                if (sessionRefresh) throw AppError.ReLoginRequired("CAS 会话已失效")
+                throw AppError.BadCredentials("统一认证过了，但$targetName 没认这张票据（会话没建立）")
+            }
+            // 另一种"没认票据"：200 又把登录表单吐回来（ASP.NET 直接把表单渲染回来）
+            if (hop.body.contains("signupInputPassword") && hop.body.contains("btn_login")) {
+                if (sessionRefresh) throw AppError.ReLoginRequired("CAS 会话已失效")
+                throw AppError.BadCredentials("统一认证过了，但$targetName 又要求登录（会话没建立）")
+            }
+            next = null
+        }
+        if (hops >= MAX_HOPS) throw AppError.Parse("$targetName 登录跳转次数过多")
+        return landingUrl
+    }
+
+    private fun isPortalErrorUrl(url: String): Boolean {
+        val path = url.toHttpUrlOrNull()?.encodedPath.orEmpty()
+        return path.equals("/xsgl/xs/error.aspx", ignoreCase = true) ||
+            path.startsWith("/log/", ignoreCase = true)
     }
 
     // ── HTTP ────────────────────────────────────────────────────────────
@@ -319,6 +427,14 @@ class GdkmCasClient(private val client: OkHttpClient) {
 
         /** 登录入口：认证站点 + service（登录成功后票据会带回教务） */
         const val LOGIN_URL = "https://aic.gdkm.edu.cn/cas_server/login?service=$SERVICE_ENCODED"
+
+        /** 融合门户注册的 CAS 回调，必须与学校白名单完全一致。 */
+        const val PORTAL_SERVICE = "https://aic.gdkm.edu.cn/cas_server/AicLogin"
+        private const val PORTAL_SERVICE_ENCODED =
+            "https%3A%2F%2Faic.gdkm.edu.cn%2Fcas_server%2FAicLogin"
+        const val PORTAL_LOGIN_URL =
+            "https://aic.gdkm.edu.cn/cas_server/login?service=$PORTAL_SERVICE_ENCODED"
+        const val PORTAL_HOME_PATH = "/xsgl/xs/default/Default.aspx"
 
         /** 教务站点根（课表、成绩、学籍都在 /jsxsd/ 下） */
         const val JW_BASE = "https://jw.gdkm.edu.cn"

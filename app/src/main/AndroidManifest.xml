@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- 快递：从本机短信里提取取件码（只读近 3 天，只在本机匹配与保存，不联网、不外发）。
+         运行期权限会被拒绝时静默跳过，其余快递功能不受影响。 -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+
     <!-- 上课提醒：要在"上课前 N 分钟"这个**具体时刻**响，不能靠 setAndAllowWhileIdle
          否则会被 Doze 拖到十几分钟后（提醒晚了就等于没提醒）。
          Android 12+ 未授予时自动退回非精确闹钟，不会崩。 -->

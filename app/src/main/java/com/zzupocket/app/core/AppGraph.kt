@@ -10,9 +10,13 @@ import com.zzupocket.app.data.prefs.FocusPrefsStore
 import com.zzupocket.app.data.prefs.UiPrefsStore
 import com.zzupocket.app.data.gdkm.GdkmScheduleClient
 import com.zzupocket.app.data.gdkm.GdkmGradeClient
+import com.zzupocket.app.data.gdkm.GdkmAcademicClient
 import com.zzupocket.app.data.gdkm.GdkmWaterElecClient
+import com.zzupocket.app.data.gdkm.sxqn.SxqnClient
+import com.zzupocket.app.data.gdkm.sxqn.SxqnRepository
 import com.zzupocket.app.data.repo.FocusRepository
 import com.zzupocket.app.data.repo.ScheduleRepository
+import com.zzupocket.app.data.xuexitong.XuexitongRepository
 import com.zzupocket.app.core.net.HttpClients
 import com.zzupocket.app.focus.PomodoroEngine
 import com.zzupocket.app.focus.PomodoroNotifications
@@ -79,6 +83,11 @@ object AppGraph {
         GdkmGradeClient(HttpClients.gdkmData)
     }
 
+    /** 教务考试、学分、空教室、考勤、缴费等只读原生查询。 */
+    val gdkmAcademicClient: GdkmAcademicClient by lazy {
+        GdkmAcademicClient(HttpClients.gdkmData)
+    }
+
     /** 宿舍水电（完美校园 servlet，原生查询，不依赖微信） */
     val gdkmWaterElecClient: GdkmWaterElecClient by lazy {
         GdkmWaterElecClient(HttpClients.gdkmData)
@@ -88,6 +97,13 @@ object AppGraph {
         AuthRepository(tokenStore, gdkmCasClient, gdkmAicClient, gdkmScheduleClient)
     }
 
+    /** 十项全能单点登录必须逐跳收集 Cookie，因此使用不自动跟随重定向的客户端。 */
+    val sxqnClient: SxqnClient by lazy { SxqnClient(HttpClients.gdkm) }
+
+    val sxqnRepository: SxqnRepository by lazy {
+        SxqnRepository(authRepository, sxqnClient)
+    }
+
     val scheduleRepository: ScheduleRepository by lazy {
         ScheduleRepository(db, gdkmScheduleClient, authRepository, tokenStore)
     }
@@ -95,6 +111,17 @@ object AppGraph {
     val focusRepository: FocusRepository by lazy { FocusRepository(db) }
 
     val focusPrefsStore: FocusPrefsStore by lazy { FocusPrefsStore(appContext, json) }
+
+    /**
+     * 学习通（超星）：作业/签到/公告通知的只读聚合。
+     *
+     * 与学校教务的 [authRepository] 是**两套独立账号**：这里用超星自己的
+     * 手机号/学号登录（`passport2.chaoxing.com/fanyalogin`），凭据单独存在
+     * 加密文件 `secure_xuexitong` 里，退出教务不会动它。
+     */
+    val xuexitongRepository: XuexitongRepository by lazy {
+        XuexitongRepository(appContext, json)
+    }
 
     val pomodoroNotifications: PomodoroNotifications by lazy { PomodoroNotifications(appContext) }
 

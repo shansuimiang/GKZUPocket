@@ -89,6 +89,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zzupocket.app.core.AppGraph
+import com.zzupocket.app.ui.xuexitong.XuexitongCourseCard
+import com.zzupocket.app.ui.xuexitong.XuexitongViewModel
 import com.zzupocket.app.core.ScheduleText
 import com.zzupocket.app.core.WeekMath
 import com.zzupocket.app.data.prefs.BlockBorder
@@ -121,9 +123,14 @@ fun ScheduleScreen(
     onOpenLogin: () -> Unit,
     onOpenOverview: (Int) -> Unit,
     onOpenDisplaySettings: () -> Unit,
+    /** 点课程页顶部的学习通卡片 → 学习通中心 */
+    onOpenXuexitong: () -> Unit = {},
     vm: ScheduleViewModel = viewModel(),
+    xtVm: XuexitongViewModel = viewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    // 学习通是独立的一份状态（另一套账号），单独一个 VM，不复用教务的 ScheduleViewModel
+    val xtState by xtVm.state.collectAsStateWithLifecycle()
     val prefs by AppGraph.uiPrefsStore.flow.collectAsStateWithLifecycle(initialValue = UiPrefs())
     var showSemesters by remember { mutableStateOf(false) }
     var showWeekPicker by remember { mutableStateOf(false) }
@@ -219,6 +226,20 @@ fun ScheduleScreen(
                         .fillMaxWidth()
                         .clickable { vm.clearPlanNotice() }
                         .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
+            // 学习通聚合作业/待办：按效果图放在课程页顶部，整宽圆角卡。
+            // 未连接时是一张引导卡（文案「连接学习通，自动聚合作业与课程通知」），
+            // 连接后换成最近一条待办摘要；点击整卡展开学习通中心。
+            // 位置在学期/周次表头之上，与「第 N 周」之间留出呼吸。
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                XuexitongCourseCard(
+                    connected = xtState.connected,
+                    notices = xtState.topTodos,
+                    unreadCount = xtState.unreadCount,
+                    todoCount = xtState.todoCount,
+                    onOpen = onOpenXuexitong,
                 )
             }
 

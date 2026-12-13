@@ -11,7 +11,7 @@ import com.zzupocket.app.data.gdkm.GdkmScheduleClient
  * | 通道 | 作用 | 拿到的 Cookie |
  * |---|---|---|
  * | [Channel.Cas] | `aic.gdkm.edu.cn/cas_server` 表单登录 → ticket → 教务 | `bzb_jsxsd` 等（**能取课表**） |
- * | [Channel.Aic] | `aic.gdkm.edu.cn/log/xinLogin.ashx` 门户登录 | AIC 门户会话（**门户网页可用，不保证教务**） |
+ * | [Channel.Aic] | CAS `AicLogin` → `/xsgl/xs/` 融合门户 | ASP.NET 门户会话（旧 xinLogin 仅作兼容后备） |
  *
  * 教务（jw.gdkm.edu.cn/jsxsd，正方）只认网页会话 Cookie，没有 JWT。所以"登录状态"
  * 就是那串 Cookie。会话没有本地可解的过期时间：服务端失效时表现是跳回统一认证
@@ -137,6 +137,10 @@ class AuthRepository(
                     val html = schedule.fetchTimetableHtml(cookie)
                     if (GdkmScheduleClient.looksLikeTimetable(html)) {
                         persistCas(session, acc, html.length, password)
+                        // 已有 CAS_SessionId 时直接免密换融合门户会话。这样即使用户关闭
+                        // “记住密码”，进入十项全能也不会因为无法再次账密登录而卡死。
+                        runCatching { establishPortalFromCas() }
+                        store.loginChannel = Channel.Cas.name.lowercase()
                         traceOf(session.steps, "⑤ 课表校验通过（${html.length} 字符）")
                             .let(::saveTrace)
                         return LoginStep.Success(
@@ -171,7 +175,14 @@ class AuthRepository(
 
         // ── 通道 2：AIC 门户 ──────────────────────────────────────────
         try {
-            val portal = aic.login(acc, password)
+            val portal = try {
+                cas.loginPortal(acc, password)
+            } catch (e: AppError.BadCredentials) {
+                throw e
+            } catch (_: Throwable) {
+                // 保留旧智能校园作为兼容后备，但它不会再被当作十项全能的首选认证链。
+                aic.login(acc, password)
+            }
             persistPortal(portal, acc, password)
             saveTrace(
                 buildString {
@@ -191,6 +202,9 @@ class AuthRepository(
                     "AIC 门户登录了，但门户首页又把我踢回登录页：${failure.message}"
                 },
             )
+        } catch (e: AppError.BadCredentials) {
+            saveTrace("融合门户统一认证拒绝：${e.message}")
+            throw e
         } catch (e: GdkmAicClient.RejectedException) {
             // 门户明确拒绝：它的原因是三条通道里最具体的（初始密码 / 锁定），优先用它
             saveTrace("统一认证：${failure.message}\nAIC 门户：${e.message}")
@@ -258,6 +272,33 @@ class AuthRepository(
     }
 
     /**
+     * 为依赖 AIC 学生门户的原生功能重建门户会话。
+     *
+     * 这里走 CAS 的 AicLogin 回调，不能复用 [autoRelogin] 或旧 xinLogin：十项全能只认
+     * `/xsgl/xs/` 融合门户的 ASP.NET_SessionId。
+     */
+    suspend fun autoPortalRelogin(): Boolean {
+        if (!store.autoLoginEnabled) return false
+        val account = store.account?.takeIf { it.isNotBlank() } ?: return false
+        val password = store.gdkmPassword?.takeIf { it.isNotBlank() } ?: return false
+        return try {
+            val portal = cas.loginPortal(account, password)
+            if (!portal.established || portal.cookie.isNullOrBlank()) return false
+            persistPortal(portal, account, password)
+            saveTrace(
+                (portal.steps + "④ AIC 学生门户会话已校验，可用于十项全能单点登录")
+                    .joinToString("\n"),
+            )
+            true
+        } catch (e: AppError.BadCredentials) {
+            store.clearPassword()
+            false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
      * 取一个**能用的**教务会话 Cookie：没有就自动重登，仍没有就抛 [AppError.ReLoginRequired]。
      */
     suspend fun sessionCookieOrRelogin(): String {
@@ -280,6 +321,45 @@ class AuthRepository(
         } catch (e: AppError.ReLoginRequired) {
             if (!autoRelogin()) throw e
             block(sessionCookieOrRelogin())
+        }
+    }
+
+    private fun hasFusionPortalCookie(cookie: String?): Boolean =
+        cookie?.split(';')?.any {
+            it.trim().substringBefore('=') == "ASP.NET_SessionId"
+        } == true
+
+    /** 优先用现有 CAS_SessionId 免密换门户会话；CAS 过期时返回 null，让上层走账密兜底。 */
+    private suspend fun establishPortalFromCas(): String? {
+        val existing = currentPortalCookie() ?: return null
+        val account = currentAccount() ?: return null
+        return try {
+            val portal = cas.portalFromCas(existing)
+            if (!portal.established || portal.cookie.isNullOrBlank()) return null
+            persistPortal(portal, account, password = null)
+            currentPortalCookie()
+        } catch (e: AppError.ReLoginRequired) {
+            null
+        }
+    }
+
+    /** 获取融合门户 Cookie；CAS-only 会话先免密升级，失败后才使用保存的账密。 */
+    suspend fun portalCookieOrRelogin(): String {
+        currentPortalCookie()?.takeIf { hasFusionPortalCookie(it) }?.let { return it }
+        establishPortalFromCas()?.let { return it }
+        if (autoPortalRelogin()) currentPortalCookie()?.let { return it }
+        throw AppError.ReLoginRequired("AIC 门户尚未登录，请重新登录后再使用十项全能")
+    }
+
+    /** 带门户会话执行请求；被学校判定失效时自动重登并重试一次。 */
+    suspend fun <T> withPortalSession(block: suspend (String) -> T): T {
+        val cookie = portalCookieOrRelogin()
+        return try {
+            block(cookie)
+        } catch (e: AppError.ReLoginRequired) {
+            establishPortalFromCas()?.let { renewed -> return block(renewed) }
+            if (!autoPortalRelogin()) throw e
+            block(portalCookieOrRelogin())
         }
     }
 
@@ -306,7 +386,17 @@ class AuthRepository(
         store.account = account
         store.loginChannel = Channel.Cas.name.lowercase()
         if (!session.aicCookie.isNullOrBlank()) {
-            store.gdkmAicCookie = session.aicCookie
+            // 教务重登会换 CAS_SessionId，但不能把已经建立的融合门户 ASP.NET_SessionId 冲掉。
+            val previousPortal = currentPortalCookie()
+            val portalSession = previousPortal?.split(';')
+                ?.firstOrNull { it.trim().startsWith("ASP.NET_SessionId=") }
+                ?.trim()
+            store.gdkmAicCookie = listOfNotNull(
+                session.aicCookie,
+                portalSession.takeUnless {
+                    hasFusionPortalCookie(session.aicCookie) || it == null
+                },
+            ).joinToString("; ")
             store.gdkmAicCookieAt = now
         }
         // 只有这时才知道密码是对的（课表都验过了），所以只在这里记
@@ -315,7 +405,11 @@ class AuthRepository(
         store.loginTrace = (session.steps + "⑤ 课表校验通过（$timetableChars 字符）").joinToString("\n")
     }
 
-    private fun persistPortal(session: GdkmAicClient.PortalSession, account: String, password: String) {
+    private fun persistPortal(
+        session: GdkmAicClient.PortalSession,
+        account: String,
+        password: String?,
+    ) {
         val now = System.currentTimeMillis()
         store.gdkmAicCookie = session.cookie
         store.gdkmAicCookieAt = now
@@ -323,7 +417,7 @@ class AuthRepository(
         store.account = account
         store.loginChannel = Channel.Aic.name.lowercase()
         // 门户也登成功了 → 密码是对的，同样记下来（下次优先走统一认证）
-        if (store.autoLoginEnabled) store.gdkmPassword = password
+        if (store.autoLoginEnabled && password != null) store.gdkmPassword = password
     }
 
     private fun saveTrace(trace: String) {

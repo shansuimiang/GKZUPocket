@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -27,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +46,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 成绩查询（广东科贸职业学院教务 `jw.gdkm.edu.cn/jsxsd/xscj/cjcx_list`）。
@@ -60,6 +65,8 @@ data class GradesUiState(
     val terms: List<String> = emptyList(),
     val selectedTerm: String? = null,
     val loadedOnce: Boolean = false,
+    val summary: QzGradeParser.GradeSummary? = null,
+    val syncedAt: String? = null,
 )
 
 class GradesViewModel : ViewModel() {
@@ -86,6 +93,8 @@ class GradesViewModel : ViewModel() {
                         busy = false,
                         loadedOnce = true,
                         grades = r.grades,
+                        summary = outcome.summary.takeIf { it.hasMetrics },
+                        syncedAt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date()),
                         terms = if (r.terms.isNotEmpty()) r.terms else it.terms,
                         selectedTerm = termId ?: it.selectedTerm,
                         // 空列表 ≠ 出错：新生第一学期还没录成绩时接口就是 count=0。
@@ -176,6 +185,10 @@ fun GradesScreen(
                         }
                     }
                 }
+                // 官方汇总固定放在成绩列表之前，不在 App 内按单科成绩反推 GPA。
+                state.summary?.let { summary ->
+                    GradeSummaryCard(summary = summary, syncedAt = state.syncedAt)
+                }
                 when {
                     state.busy -> Row(
                         Modifier.fillMaxWidth().padding(24.dp),
@@ -207,6 +220,105 @@ fun GradesScreen(
                     else -> state.grades.forEach { g -> GradeCard(g) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GradeSummaryCard(
+    summary: QzGradeParser.GradeSummary,
+    syncedAt: String?,
+) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("官方全学期汇总", style = MaterialTheme.typography.titleMedium)
+                syncedAt?.let {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    ) {
+                        Text(
+                            "同步于 $it",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    summary.gpa?.takeIf { it.isNotBlank() } ?: "—",
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Column(Modifier.padding(bottom = 6.dp)) {
+                    Text("平均学分绩点（GPA）", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "学校教务系统统计",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SummaryMetric("平均成绩", summary.average, Modifier.weight(1f))
+                SummaryMetric("所修总学分", summary.credits, Modifier.weight(1f))
+                SummaryMetric("所修门数", summary.courseCount, Modifier.weight(1f))
+            }
+            summary.statisticsAt?.let {
+                Text(
+                    "学校统计时间：$it",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            summary.note?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryMetric(label: String, value: String?, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                value?.takeIf { it.isNotBlank() } ?: "—",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

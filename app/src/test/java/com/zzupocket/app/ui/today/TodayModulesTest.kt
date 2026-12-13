@@ -55,6 +55,7 @@ class TodayModulesTest {
             listOf(
                 TodayModules.TODAY_MODULE_TIMELINE,
                 TodayModules.TODAY_MODULE_LIBRARY,
+                TodayModules.TODAY_MODULE_EXPRESS,
                 TodayModules.TODAY_MODULE_SCHEDULE,
                 TodayModules.TODAY_MODULE_GRADES,
                 TodayModules.TODAY_MODULE_WATER_ELEC,

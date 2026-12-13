@@ -28,13 +28,14 @@ import androidx.compose.ui.unit.dp
  * 首页模块的定义与解析（模块可隐藏、可调序）。
  *
  * 时间轴（[TODAY_MODULE_TIMELINE]）是首页的核心，**不可隐藏**但可以调序；
- * 其余模块都能隐藏。广东科贸职业学院版保留：时间轴 / 日程 / 图书馆（网页）/ 成绩查询 /
- * 宿舍水电（完美校园 H5）/ 网络报修（学校报修系统）。
+ * 其余模块都能隐藏。广东科贸职业学院版保留：时间轴 / 快递（多平台取件码）/ 日程 /
+ * 图书馆（网页）/ 成绩查询 / 宿舍水电（完美校园 H5）/ 网络报修（学校报修系统）。
  * 旧版本存过的未知模块 id 在 [resolved] 里自动丢弃。
  */
 object TodayModules {
 
     const val TODAY_MODULE_TIMELINE = "timeline"
+    const val TODAY_MODULE_EXPRESS = "express"
     const val TODAY_MODULE_SCHEDULE = "customSchedule"
     const val TODAY_MODULE_LIBRARY = "library"
     const val TODAY_MODULE_GRADES = "grades"
@@ -44,6 +45,7 @@ object TodayModules {
     /** 默认顺序 */
     val DEFAULT_ORDER = listOf(
         TODAY_MODULE_TIMELINE,
+        TODAY_MODULE_EXPRESS,
         TODAY_MODULE_SCHEDULE,
         TODAY_MODULE_GRADES,
         TODAY_MODULE_WATER_ELEC,
@@ -54,6 +56,7 @@ object TodayModules {
     /** 展示名（自定义编辑器里用） */
     val LABELS = mapOf(
         TODAY_MODULE_TIMELINE to "今天的时间轴",
+        TODAY_MODULE_EXPRESS to "快递（取件码）",
         TODAY_MODULE_SCHEDULE to "今天的日程（空时自动隐藏）",
         TODAY_MODULE_LIBRARY to "图书馆（网页）",
         TODAY_MODULE_GRADES to "成绩查询",
@@ -63,6 +66,7 @@ object TodayModules {
 
     /** 可隐藏的模块（时间轴除外） */
     val HIDEABLE = setOf(
+        TODAY_MODULE_EXPRESS,
         TODAY_MODULE_SCHEDULE,
         TODAY_MODULE_LIBRARY,
         TODAY_MODULE_GRADES,

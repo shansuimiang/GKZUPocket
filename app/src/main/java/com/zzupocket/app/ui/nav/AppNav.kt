@@ -1,57 +1,36 @@
 package com.zzupocket.app.ui.nav
 
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -63,6 +42,9 @@ import androidx.navigation.navArgument
 import com.zzupocket.app.core.AppGraph
 import com.zzupocket.app.data.gdkm.GdkmPortals
 import com.zzupocket.app.data.prefs.UiPrefs
+import com.zzupocket.app.express.ui.ExpressAccountScreen
+import com.zzupocket.app.express.ui.ExpressIdCodeScreen
+import com.zzupocket.app.express.ui.ExpressScreen
 import com.zzupocket.app.ui.about.AboutScreen
 import com.zzupocket.app.ui.settings.WidgetSettingsScreen
 import com.zzupocket.app.ui.theme.rememberEffectiveDark
@@ -84,9 +66,16 @@ import com.zzupocket.app.ui.gdkm.GradesScreen
 import com.zzupocket.app.ui.gdkm.SchoolPortalsScreen
 import com.zzupocket.app.ui.gdkm.StudentInfoScreen
 import com.zzupocket.app.ui.gdkm.WaterElecScreen
+import com.zzupocket.app.data.gdkm.academic.AcademicFeature
+import com.zzupocket.app.ui.gdkm.academic.AcademicQueryScreen
+import com.zzupocket.app.ui.gdkm.academic.AcademicScreen
+import com.zzupocket.app.ui.gdkm.academic.EmptyClassroomScreen
+import com.zzupocket.app.ui.gdkm.sxqn.SxqnScreen
 import com.zzupocket.app.ui.web.SchoolWebScreen
 import com.zzupocket.app.ui.web.SchoolWebUrls
 import com.zzupocket.app.ui.web.WeChatBridgeScreen
+import com.zzupocket.app.ui.xuexitong.XuexitongAccountScreen
+import com.zzupocket.app.ui.xuexitong.XuexitongCenterScreen
 
 enum class Destination(
     val route: String,
@@ -97,6 +86,7 @@ enum class Destination(
 ) {
     TODAY(AppRoutes.TODAY, "首页", Icons.Filled.Today, Icons.Outlined.Today),
     SCHEDULE(AppRoutes.SCHEDULE, "课表", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    ACADEMIC(AppRoutes.ACADEMIC, "教务", Icons.Filled.School, Icons.Outlined.School),
     FOCUS(AppRoutes.FOCUS, "专注", Icons.Filled.Timer, Icons.Outlined.Timer),
     CAMPUS(AppRoutes.CAMPUS, "更多", Icons.Filled.Apps, Icons.Outlined.Apps),
 }
@@ -110,10 +100,13 @@ private const val ROUTE_FOCUS_STATS = "focus_stats"
 private const val ROUTE_BG_CROP = "background_crop"
 private const val ROUTE_GRADES = "grades"
 private const val ROUTE_STUDENT_INFO = "student_info"
+private const val ROUTE_ACADEMIC_QUERY = "academic_query"
+private const val ROUTE_EMPTY_CLASSROOM = "empty_classroom"
+private const val ROUTE_SXQN = "sxqn"
 private const val ROUTE_LIBRARY = "library_web"
 private const val ROUTE_PAY = "pay_web"
 
-/** 宿舍水电原生页（完美校园 servlet，openid+学号即可查询） */
+/** 宿舍水电原生页（登录后按当前学号查询，旧链接仅作未登录兼容） */
 private const val ROUTE_WATER_ELEC = "water_elec"
 
 /** 完美校园 H5 原文：充值、账单等网页操作走这条（链接见 UiPrefs.waterElecUrl） */
@@ -140,6 +133,21 @@ private const val ROUTE_RAW_WEB = "rawweb"
 private const val ROUTE_ABOUT = "about"
 private const val ROUTE_APPEARANCE = "appearance"
 private const val ROUTE_WIDGET_SETTINGS = "widget_settings"
+
+/** 快递（四平台取件码聚合）：首页卡片的入口，整页展示，不占底部 dock */
+private const val ROUTE_EXPRESS = "express"
+
+/** 快递平台账号页（登录 / 退出 / 登录态），从快递页右上角进入 */
+private const val ROUTE_EXPRESS_ACCOUNT = "express_account"
+
+/** 身份码（四平台亮码取件），从快递页右上角进入 */
+private const val ROUTE_EXPRESS_ID_CODE = "express_id_code"
+
+/** 学习通中心（作业 / 签到 / 公告聚合），从课程页顶部卡片进入 */
+private const val ROUTE_XUEXITONG = "xuexitong"
+
+/** 学习通账户页（登录 / 退出 / 登录态），从「更多」页的学习通入口进入 */
+private const val ROUTE_XUEXITONG_ACCOUNT = "xuexitong_account"
 
 /** 拼装 [ROUTE_WEB] 的实际路径 */
 private fun webRoute(key: String): String = "$ROUTE_WEB/${Uri.encode(key)}"
@@ -209,30 +217,16 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
         version = prefs.backgroundVersion,
     )
     val transparentBar = wallpaperActive && wallpaper != null && prefs.wallpaperNavBar
-    // dock 胶囊的透明度：壁纸模式尊重"透明导航栏"偏好（更透），其余页面 0.5 ——
-    // 半透明 + 细描边 + 无阴影，是所有页面同一套配方：胶囊融进页面底色，
-    // 不再出现"一圈不是背景色的色带"（surfaceContainerHighest 实底 + 渐变衬底的教训）。
-    val dockAlpha = if (transparentBar) 0.35f else 0.5f
-    // dock 同样跟「生效深浅」同口径：深色非壁纸档直接用页面的 surface（保留颜色/
-    // 对比度染色后也一致），无手工混合。rc6 又拆掉两处深色暗源：
-    // ① 6dp 投影在深底上是一圈"更黑的晕"，深色非壁纸档降到 1dp tonal 微浮起；
-    // ② 壁纸透明档是刻意浮在照片上的，保留 6dp 自由浮起。
     val dockDark = rememberEffectiveDark(prefs.darkMode)
-    val dockColor = when {
-        transparentBar -> MaterialTheme.colorScheme.surface.copy(alpha = dockAlpha)
-        dockDark -> MaterialTheme.colorScheme.surface
-        else -> MaterialTheme.colorScheme.surface.copy(alpha = dockAlpha)
-    }
-    val dockElevation = when {
-        transparentBar -> 6.dp
-        dockDark -> 1.dp
-        else -> 6.dp
-    }
 
     // 液态玻璃（Kyant0/AndroidLiquidGlass 的 backdrop 库）：
     // 先把"底下那层内容"录进一个 layer，玻璃胶囊再对它做模糊 + 折射 + 边缘高光 ——
     // 所以效果跟着底下真的内容变，不是一张固定的半透明贴图。
-    val glassBackdrop = rememberLayerBackdrop()
+    val pageSurface = MaterialTheme.colorScheme.surface
+    val glassBackdrop = rememberLayerBackdrop {
+        drawRect(pageSurface)
+        drawContent()
+    }
 
     // 「显示描述」下发到整棵 Compose 树（含各页面自己的 AlertDialog）：
     // 开关一拨 → prefs 发新值 → 这里重组 → 所有 DescriptionText 立刻随之出现/消失。
@@ -245,11 +239,6 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
             // 浅色壁纸模式下这层被壁纸盖住，无感；普通页面统一成主题 surface。
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        // ①～③ 壁纸图层：铺满整屏，包括顶部栏和底部导航栏的下面
-        if (wallpaperActive && wallpaper != null) {
-            WallpaperLayers(image = wallpaper, prefs = prefs)
-        }
-
         // ④ 页面内容。外壳透明；**不再挂 Scaffold.bottomBar** —— 那会把内容区
         // 扣掉 dock 高度，滚动到底就能看出底部"被占用了一块"（用户 10-26 反馈）。
         // dock 改为下面的覆盖层：内容全高铺满，滚动时从胶囊底下穿过，才是真悬浮。
@@ -274,6 +263,10 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                         .fillMaxSize()
                         .layerBackdrop(glassBackdrop),
                 ) {
+                // 壁纸和页面一起采样，导航栏本身仍留在这层之外，避免递归录制。
+                if (wallpaperActive && wallpaper != null) {
+                    WallpaperLayers(image = wallpaper, prefs = prefs)
+                }
                 NavHost(
                     navController = navController,
                     startDestination = Destination.TODAY.route,
@@ -283,6 +276,7 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                         onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
                         onOpenDiagnostics = { navController.navigate(ROUTE_DIAGNOSTICS) },
                         onOpenSchedule = { switchTab(Destination.SCHEDULE.route) },
+                        onOpenExpress = { navController.navigate(ROUTE_EXPRESS) },
                         onOpenGrades = { navController.navigate(ROUTE_GRADES) },
                         onOpenLibrary = { navController.navigate(ROUTE_LIBRARY) },
                         onOpenWaterElec = { navController.navigate(ROUTE_WATER_ELEC) },
@@ -296,6 +290,19 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                             navController.navigate("$ROUTE_OVERVIEW/$semesterId")
                         },
                         onOpenDisplaySettings = { navController.navigate(ROUTE_DISPLAY) },
+                        onOpenXuexitong = { navController.navigate(ROUTE_XUEXITONG) },
+                    )
+                }
+                composable(Destination.ACADEMIC.route) {
+                    AcademicScreen(
+                        onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
+                        onOpenGrades = { navController.navigate(ROUTE_GRADES) },
+                        onOpenStudentInfo = { navController.navigate(ROUTE_STUDENT_INFO) },
+                        onOpenEmptyClassroom = { navController.navigate(ROUTE_EMPTY_CLASSROOM) },
+                        onOpenSxqn = { navController.navigate(ROUTE_SXQN) },
+                        onOpenFeature = { feature ->
+                            navController.navigate("$ROUTE_ACADEMIC_QUERY/${feature.name}")
+                        },
                     )
                 }
                 composable(Destination.FOCUS.route) {
@@ -316,13 +323,44 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                         onOpenAbout = { navController.navigate(ROUTE_ABOUT) },
                         onOpenAppearance = { navController.navigate(ROUTE_APPEARANCE) },
                         onOpenWidgetSettings = { navController.navigate(ROUTE_WIDGET_SETTINGS) },
+                        onOpenXuexitongAccount = { navController.navigate(ROUTE_XUEXITONG_ACCOUNT) },
                     )
                 }
                 composable(ROUTE_APPEARANCE) {
                     AppearanceScreen(onBack = { navController.popBackStack() })
                 }
+                composable(ROUTE_EXPRESS) {
+                    ExpressScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenAccount = { navController.navigate(ROUTE_EXPRESS_ACCOUNT) },
+                        onOpenIdCode = { navController.navigate(ROUTE_EXPRESS_ID_CODE) },
+                    )
+                }
+                composable(ROUTE_EXPRESS_ACCOUNT) {
+                    ExpressAccountScreen(onBack = { navController.popBackStack() })
+                }
+                composable(ROUTE_EXPRESS_ID_CODE) {
+                    ExpressIdCodeScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenAccount = { navController.navigate(ROUTE_EXPRESS_ACCOUNT) },
+                    )
+                }
                 composable(ROUTE_WIDGET_SETTINGS) {
                     WidgetSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                // 学习通两页：中心（课程页卡片进入）与账户（更多页进入）。
+                // 彼此可互跳：中心未登录时引导去账户，账户登录后可直接去中心看列表。
+                composable(ROUTE_XUEXITONG) {
+                    XuexitongCenterScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenAccount = { navController.navigate(ROUTE_XUEXITONG_ACCOUNT) },
+                    )
+                }
+                composable(ROUTE_XUEXITONG_ACCOUNT) {
+                    XuexitongAccountScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenCenter = { navController.navigate(ROUTE_XUEXITONG) },
+                    )
                 }
                 composable(ROUTE_ABOUT) {
                     AboutScreen(onBack = { navController.popBackStack() })
@@ -380,6 +418,31 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                 }
                 composable(ROUTE_STUDENT_INFO) {
                     StudentInfoScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
+                    )
+                }
+                composable(
+                    route = "$ROUTE_ACADEMIC_QUERY/{feature}",
+                    arguments = listOf(navArgument("feature") { type = NavType.StringType }),
+                ) { entry ->
+                    val feature = entry.arguments?.getString("feature")
+                        ?.let { name -> runCatching { AcademicFeature.valueOf(name) }.getOrNull() }
+                        ?: return@composable
+                    AcademicQueryScreen(
+                        feature = feature,
+                        onBack = { navController.popBackStack() },
+                        onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
+                    )
+                }
+                composable(ROUTE_EMPTY_CLASSROOM) {
+                    EmptyClassroomScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
+                    )
+                }
+                composable(ROUTE_SXQN) {
+                    SxqnScreen(
                         onBack = { navController.popBackStack() },
                         onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
                     )
@@ -448,11 +511,11 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                     )
                 }
                 composable(ROUTE_WATER_ELEC) {
-                    // 宿舍水电：原生页。完美校园的 servlet 只要链接里的 openid+学号就能查，
-                    // 不需要微信也不需要 Cookie（充值才要跳网页）。
+                    // 登录后查当前学号绑定的宿舍；充值仍跳完美校园网页。
                     WaterElecScreen(
                         onBack = { navController.popBackStack() },
                         onOpenWeb = { navController.navigate(ROUTE_WATER_ELEC_WEB) },
+                        onOpenLogin = { navController.navigate(ROUTE_LOGIN) },
                     )
                 }
                 composable(ROUTE_WATER_ELEC_WEB) {
@@ -508,100 +571,17 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
                 }
                 }
 
-                // ⑤ 悬浮胶囊 dock —— 覆盖层（对齐内容 Box 的底部）：
-                // 所有页面同一配方：半透明面板 + 玻璃边 + 窄软落地影。
-                // 之前的深度线索教训仍有效（阴影=tonal 大面积泛光的错，不是阴影本身的错；
-                // 窄软方向影 + 上缘受光的 bevel 才是"物体浮在纸上"的读法）。
-                // 现在它不再吃掉内容区，滚动内容从胶囊底下穿过 —— 真正的悬浮。
+                // 只覆盖真实胶囊区域；空白处仍可滚动和点击下面的页面。
                 if (showBottomBar) {
-                    // dock 覆盖层化（0.33.0）后内容从胶囊底下穿过：胶囊以外的带子
-                    // （左右 20dp、上下 8dp、四个圆角切角）既不绘制也不吃事件，
-                    // 点击会穿透到底下的内容（issue #12：更多页滚到底，点胶囊上缘
-                    // 留白会把「检测更新」弹窗拉起来）。给外层 Box 吸一层只吞 tap
-                    // 的手势——不用 clickable，那会进语义树、被 TalkBack 读成
-                    // 一个可点控件；detectTapGestures 也不消费 move，带子上起手
-                    // 滑列表仍交给父级 scrollable。fillMaxWidth 是保险带：bounds
-                    // 若随内部 Surface 改动缩水，吞 tap 也不漏。
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .pointerInput(Unit) {
-                                detectTapGestures { /* 消费掉 tap，不下传 */ }
-                            },
-                    ) {
-                        // 液态玻璃胶囊：形状、模糊、折射都由 backdrop 自己画。
-                        // 不用 Surface 是因为它是**实底**——底下的内容会被挡掉，
-                        // 玻璃就退化成一张半透明贴纸，看不到任何折射。
-                        Box(
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 8.dp)
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                // 玻璃下面垫一层极淡的白：效果正常时只是让胶囊边界更清楚，
-                                // 万一设备/ROM 上 backdrop 画不出来（老 GPU、RenderEffect 被禁），
-                                // 退化成"磨砂胶囊"而不是一条完全看不见的透明带。
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(
-                                    Color.White.copy(alpha = if (dockDark) 0.08f else 0.22f),
-                                )
-                                .drawBackdrop(
-                                    backdrop = glassBackdrop,
-                                    shape = { RoundedCornerShape(28.dp) },
-                                    effects = {
-                                        // 模糊把底下的字化成色块，lens 在边缘拉出玻璃的厚度感
-                                        blur(18.dp.toPx())
-                                        lens(24.dp.toPx(), 24.dp.toPx())
-                                    },
-                                ),
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                dockDestinations.forEach { destination ->
-                                    val selected = currentRoute == destination.route
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clickable { switchTab(destination.route) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    when {
-                                                        !selected -> Color.Transparent
-                                                        // 深色下选中泡用 primaryContainer：比默认的
-                                                        // secondaryContainer（深色调 30）亮一档，且与
-                                                        // 「保留颜色」主色底是同一色相家族，更协调；
-                                                        // 浅色维持 secondaryContainer 原配方
-                                                        dockDark -> MaterialTheme.colorScheme.primaryContainer
-                                                        else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
-                                                    },
-                                                ),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                if (selected) destination.icon else destination.outlinedIcon,
-                                                contentDescription = destination.label,
-                                                tint = when {
-                                                    !selected -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                    dockDark -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                    else -> MaterialTheme.colorScheme.primary
-                                                },
-                                                modifier = Modifier.size(23.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    LiquidGlassBottomBar(
+                        backdrop = glassBackdrop,
+                        destinations = dockDestinations,
+                        currentRoute = currentRoute,
+                        onSelect = { switchTab(it) },
+                        darkTheme = dockDark,
+                        transparent = transparentBar,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
             }
         }
@@ -610,8 +590,8 @@ fun AppNav(initialRoute: String? = null, routeToken: Int = 0) {
 }
 
 /**
- * 悬浮 dock 为「滚动内容」预留下的底部余量：胶囊 56 + 上下边距 16 = 72，再加 16 呼吸。
+ * 悬浮 dock 为「滚动内容」预留下的底部余量：胶囊 72 + 下边距 12，再加 22 呼吸。
  * dock 是覆盖层后内容全高滚动（从胶囊底下穿过），达各滚动容器把这个值挂到
  * contentPadding 上，**最后一条内容才能完整滚出胶囊、不再永远压在 dock 底下**。
  */
-val DOCK_CLEARANCE = 88.dp
+val DOCK_CLEARANCE = 106.dp

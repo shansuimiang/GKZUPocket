@@ -81,6 +81,7 @@ fun CampusScreen(
     onOpenAbout: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenWidgetSettings: () -> Unit = {},
+    onOpenXuexitongAccount: () -> Unit = {},
 ) {
     var loggedIn by remember { mutableStateOf(AppGraph.authRepository.isLoggedIn()) }
     // 从登录页返回时重新读一次：这一页没有自己的 ViewModel，否则会一直显示"登录 / 切换账号"
@@ -89,6 +90,8 @@ fun CampusScreen(
     }
 
     val scope = rememberCoroutineScope()
+    // 学习通是另一套账号：这里直接观察仓库状态，不需要再建一个 ViewModel
+    val xt by AppGraph.xuexitongRepository.state.collectAsStateWithLifecycle()
     // 「显示描述」是全局偏好：改一下 AppNav 根部的 CompositionLocal 就会全树重组
     val prefs by AppGraph.uiPrefsStore.flow.collectAsStateWithLifecycle(initialValue = UiPrefs())
 
@@ -135,6 +138,24 @@ fun CampusScreen(
                     "AIC 智能校园",
                     "微信里打开的学生中心 · 成绩 / 课表 / 一卡通",
                     onOpenAic,
+                )
+            }
+
+            GroupTitle("学习")
+            EntryCard {
+                // 学习通是独立账号（超星自己的通行证），不跟学校统一身份认证共用。
+                // 副标题直接写状态：接没接上、还有几条没看，一眼就知道。
+                Entry(
+                    Icons.Filled.MenuBook,
+                    "学习通",
+                    when {
+                        !xt.connected -> "未连接 · 作业 / 签到 / 课程通知聚合"
+                        xt.unreadCount > 0 -> "已连接 · ${xt.unreadCount} 条未读"
+                        else -> "已连接 · 暂无未读"
+                    },
+                    onOpenXuexitongAccount,
+                    alwaysShowSubtitle = true,
+                    badge = xt.connected && xt.unreadCount > 0,
                 )
             }
 

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_background">#1C1B1F</color>
-    <!-- 启动器图标桌面背景（深色模式，夜底，配合 drawable-night/ic_launcher_foreground 夜版前景） -->
-    <color name="ic_launcher_background">#F9F2DF</color>
+    <!-- 启动器图标底色：与 values/colors.xml 保持一致（理由见那边的注释，图标是画在淡蓝圆里的，
+         深色模式下也不换底色，没有 drawable-night 的夜版前景） -->
+    <color name="ic_launcher_background">#80C0E0</color>
 
     <!-- 小组件配色的深色兜底（口径见 values/colors.xml 里的注释） -->
     <color name="widget_bg">#211F26</color>
